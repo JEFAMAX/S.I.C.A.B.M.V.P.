@@ -1,0 +1,50 @@
+package com.asistencia.sistema.model;
+
+import jakarta.persistence.*;
+import lombok.*;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
+@Entity
+@Table(name = "usuarios")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+public class Usuario {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    private LocalDate fechaUltimoCambioArea;
+    @ManyToOne
+    @JoinColumn(name = "area_id")
+    private Area area;
+
+    @Column(unique = true, nullable = false)
+    private String dni;
+
+    private String correo;
+    private String password;
+
+    private String nombre;
+    private String apellido;
+    private LocalDate fechaNacimiento;
+    private LocalDate fechaUltimaEncuesta;
+
+    @Enumerated(EnumType.STRING)
+    private Rol rol;
+
+    private boolean estado = true;
+    private int intentosFallidos = 0;
+    private boolean bloqueado = false;
+
+    // Recuperación de contraseña
+    private String passwordTemporal;
+    private LocalDateTime expiracionTemporal;
+    private boolean cambioPasswordRequerido = false;
+
+    // Encuesta de personalidad
+    private String personalidad;
+}

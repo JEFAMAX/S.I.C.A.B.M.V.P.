@@ -1,0 +1,266 @@
+/* === Variables CSS (colores institucionales) === */
+:root {
+  --primario: #0a1d56;
+  --primario-claro: #1a3a8a;
+  --acento: #00796b;
+  --acento-hover: #00695c;
+  --fondo: #f4f6f9;
+  --blanco: #ffffff;
+  --gris-oscuro: #2c3e50;
+  --gris-claro: #ecf0f1;
+  --sombra: 0 8px 30px rgba(0,0,0,0.08);
+  --sombra-hover: 0 12px 40px rgba(0,0,0,0.12);
+  --radio: 16px;
+  --transicion: 0.3s cubic-bezier(0.25, 0.8, 0.25, 1.2);
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  background: var(--fondo);
+  color: var(--gris-oscuro);
+  line-height: 1.6;
+  font-size: 16px;
+}
+
+h1, h2, h3, h4 { font-weight: 600; color: var(--primario); }
+a { text-decoration: none; color: var(--primario-claro); transition: color 0.2s; }
+a:hover { color: var(--acento); }
+
+.text-center { text-align: center; }
+.mt-3 { margin-top: 1rem; }
+.mb-4 { margin-bottom: 1.5rem; }
+
+.container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+
+/* Botones */
+.btn {
+  display: inline-block;
+  padding: 12px 28px;
+  border-radius: 50px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  transition: all var(--transicion);
+  border: none;
+  cursor: pointer;
+  background: var(--primario);
+  color: white;
+  box-shadow: 0 4px 15px rgba(10,29,86,0.2);
+}
+.btn:hover {
+  background: var(--primario-claro);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(10,29,86,0.3);
+}
+.btn-acento {
+  background: var(--acento);
+  color: #000;
+  box-shadow: 0 4px 15px rgba(0,121,107,0.4);
+}
+.btn-acento:hover {
+  background: var(--acento-hover);
+}
+.btn-outline {
+  background: transparent;
+  border: 2px solid var(--primario);
+  color: var(--primario);
+  box-shadow: none;
+}
+.btn-outline:hover {
+  background: var(--primario);
+  color: white;
+}
+.btn-sm { padding: 8px 16px; font-size: 0.9rem; }
+
+/* Tarjetas con vidrio */
+.card {
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-radius: var(--radio);
+  box-shadow: var(--sombra);
+  padding: 30px;
+  transition: all var(--transicion);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+.card-dashboard {
+  border-left: 5px solid var(--acento);
+  color: var(--gris-oscuro);
+}
+.card-dashboard:hover {
+  transform: translateY(-5px);
+  box-shadow: var(--sombra-hover);
+}
+
+/* Sidebar institucional */
+.sidebar {
+  background: linear-gradient(180deg, var(--primario) 0%, #0d1642 100%);
+  color: white;
+  min-height: 100vh;
+  padding: 25px 15px;
+}
+.sidebar h5 {
+  color: var(--acento);
+  font-size: 1.3rem;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sidebar hr { border-color: rgba(255,255,255,0.2); }
+.sidebar .nav-link {
+  color: rgba(255,255,255,0.85);
+  padding: 10px 15px;
+  border-radius: 10px;
+  margin-bottom: 5px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: background 0.2s;
+}
+.sidebar .nav-link:hover,
+.sidebar .nav-link.active {
+  background: rgba(255,255,255,0.15);
+  color: white;
+}
+.sidebar .nav-link i { font-size: 1.2rem; }
+
+/* Formularios */
+.form-control {
+  width: 100%;
+  padding: 12px 15px;
+  border: 1px solid #ddd;
+  border-radius: 10px;
+  transition: border 0.2s, box-shadow 0.2s;
+  background: white;
+}
+.form-control:focus {
+  outline: none;
+  border-color: var(--primario-claro);
+  box-shadow: 0 0 0 3px rgba(10,29,86,0.1);
+}
+.form-label { font-weight: 500; margin-bottom: 5px; display: block; }
+
+/* Tablas */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  background: white;
+  border-radius: var(--radio);
+  overflow: hidden;
+  box-shadow: var(--sombra);
+}
+.table th {
+  background: var(--primario);
+  color: white;
+  padding: 12px;
+  text-align: left;
+}
+.table td, .table th { padding: 12px 15px; }
+.table tbody tr:nth-child(even) { background: #f9f9f9; }
+.table tbody tr:hover { background: var(--gris-claro); }
+
+/* Animaciones */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-in {
+  animation: fadeIn 0.6s ease forwards;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Modal cumpleaños */
+.modal-overlay {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.5);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 999;
+  animation: fadeIn 0.3s;
+}
+.modal-cumple {
+  background: white;
+  border-radius: 20px;
+  padding: 30px;
+  text-align: center;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.2);
+  max-width: 450px;
+}
+.modal-cumple h2 { color: var(--acento); }
+.modal-cumple p { font-size: 1.1rem; margin: 15px 0; }
+.confetti {
+  font-size: 2rem;
+  animation: spin 1s linear infinite;
+}
+
+/* Reloj en marcación */
+.reloj {
+  font-size: 4rem;
+  font-weight: 700;
+  background: var(--primario);
+  color: white;
+  padding: 20px 40px;
+  border-radius: 60px;
+  display: inline-block;
+  margin: 20px 0;
+}
+
+/* Alertas */
+.alerta {
+  padding: 15px 20px;
+  border-radius: 12px;
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  animation: fadeIn 0.4s;
+}
+.alerta-info { background: #d1ecf1; color: #0c5460; }
+.alerta-exito { background: #d4edda; color: #155724; }
+.alerta-error { background: #f8d7da; color: #721c24; }
+
+/* Grid flexible */
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
+.grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 20px; }
+
+@media (max-width: 768px) {
+  .sidebar { min-height: auto; position: relative; }
+  .container { padding: 10px; }
+  .reloj { font-size: 2.5rem; padding: 10px 20px; }
+}
+
+/* Mejoras de accesibilidad visual */
+input[type="date"], select {
+    font-size: 1.2rem !important;
+    padding: 0.75rem 1rem !important;
+    border-radius: 12px !important;
+    border: 2px solid #ced4da;
+    background-color: white;
+    min-width: 200px;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+input[type="date"]:focus, select:focus {
+    border-color: var(--primario);
+    box-shadow: 0 0 0 3px rgba(26,35,126,0.2);
+    outline: none;
+}
+
+/* Encuestas más atractivas */
+.form-check-input:checked {
+    background-color: var(--acento);
+    border-color: var(--acento);
+}
+.form-check-label {
+    font-size: 1.1rem;
+    margin-left: 0.5rem;
+}
+
+/* Estilo para impresión (solo muestra la tabla) */
+@media print {
+    body * { visibility: hidden; }
+    .table, .table * { visibility: visible; }
+    .table { position: absolute; top: 0; left: 0; width: 100%; }
+}

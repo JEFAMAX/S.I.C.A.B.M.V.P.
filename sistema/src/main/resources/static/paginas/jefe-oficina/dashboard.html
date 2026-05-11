@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Dashboard - Jefe de Oficina</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
+    <link rel="stylesheet" href="../../css/estilo.css">
+</head>
+<body>
+<div class="container-fluid">
+    <div class="row">
+        <nav class="col-md-3 col-lg-2 sidebar d-md-block">
+            <h5><i class="bi bi-building"></i> Asistencia</h5>
+            <hr>
+            <ul class="nav flex-column" id="menu"></ul>
+        </nav>
+        <main class="col-md-9 ms-sm-auto col-lg-10 px-4 py-4">
+            <h2><i class="bi bi-speedometer2 me-2"></i>Dashboard de mi área</h2>
+            <div class="mb-4">
+                <input type="date" id="fechaDash" class="form-control w-auto" onchange="cargarDashboard()">
+            </div>
+            <div class="row" id="tarjetas"></div>
+            <hr class="my-4">
+            <h4>Buscar Practicante de mi área</h4>
+            <div class="input-group mb-3 w-50">
+                <input type="text" class="form-control" id="dniBuscar" placeholder="DNI del practicante">
+                <button class="btn btn-primary" onclick="buscarPracticante()">Buscar</button>
+            </div>
+            <div id="resultadoBusqueda"></div>
+        </main>
+    </div>
+</div>
+
+<script src="../../js/comun.js"></script>
+<script>
+    cargarSidebar('menu', window.usuarioActual.rol);
+    document.getElementById('fechaDash').valueAsDate = new Date();
+    cargarDashboard();
+
+    async function cargarDashboard() {
+        const fecha = document.getElementById('fechaDash').value;
+        const url = `/api/dashboard-area/${fecha}`;  // Siempre área del Jefe
+
+        try {
+            const res = await fetch(url);
+            if (res.ok) {
+                const data = await res.json();
+                const tarjetas = [
+                    { title: 'Asistencias', value: data.totalAsistencias, icon: 'bi-person-check', clase: 'bg-primary' },
+                    { title: 'Tardanzas', value: data.totalTardanzas, icon: 'bi-clock', clase: 'bg-warning text-dark' },
+                    { title: 'Faltas', value: data.totalFaltas, icon: 'bi-person-x', clase: 'bg-danger' },
+                    { title: 'Justificados', value: data.totalJustificados, icon: 'bi-file-text', clase: 'bg-success' }
+                ];
+                document.getElementById('tarjetas').innerHTML = tarjetas.map(t =>
+                    `<div class="col-md-3 mb-3"><div class="card card-dashboard text-white ${t.clase} animate-fade-in"><div class="card-body"><i class="bi ${t.icon} display-4 float-end"></i><h5>${t.title}</h5><h3>${t.value}</h3></div></div></div>`
+                ).join('');
+            }
+        } catch(e) {}
+    }
+
+    async function buscarPracticante() {
+        const dni = document.getElementById('dniBuscar').value.trim();
+        if (!dni) return;
+        try {
+            const res = await fetch(`/api/practicante/buscar/${dni}`);
+            const div = document.getElementById('resultadoBusqueda');
+            if (res.ok) {
+                const data = await res.json();
+                div.innerHTML = `<div class="alert alert-info">
+                    <strong>${data.nombre}</strong> (${data.dni})<br>
+                    Área: ${data.area}<br>
+                    Días asistidos: ${data.diasAsistidos}<br>
+                    Horas totales: ${data.totalHoras}
+                </div>`;
+            } else if (res.status === 403) {
+                div.innerHTML = '<div class="alert alert-warning">No tiene permiso para ver este practicante (no pertenece a su área).</div>';
+            } else {
+                div.innerHTML = '<div class="alert alert-danger">No se encontró al practicante.</div>';
+            }
+        } catch(e) {}
+    }
+</script>
+</body>
+</html>

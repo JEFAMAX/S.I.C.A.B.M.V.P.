@@ -1,0 +1,55 @@
+package com.asistencia.sistema.config;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+
+@Configuration
+public class SecurityConfig {
+
+    @Bean
+    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+        http
+                .csrf(csrf -> csrf.disable())
+                .authorizeHttpRequests(auth -> auth
+                        // 1. Recursos estáticos (CSS, JS, imágenes) – acceso libre
+                        .requestMatchers("/css/**", "/js/**", "/img/**").permitAll()
+
+                        // 2. Páginas públicas (login, registro, recuperación, cambiar contraseña)
+                        .requestMatchers("/", "/index.html", "/paginas/publico/**").permitAll()
+
+                        // 3. Páginas exclusivas por rol
+                        .requestMatchers("/paginas/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/paginas/rrhh/**").hasRole("RRHH")
+                        .requestMatchers("/paginas/operador/**").hasRole("OPERADOR")
+                        .requestMatchers("/paginas/jefe-oficina/**").hasRole("JEFE")
+                        .requestMatchers("/paginas/practicante/**").hasRole("PRACTICANTE")
+
+                        // 4. Encuesta común (cualquier rol autenticado)
+                        .requestMatchers("/paginas/encuesta.html").authenticated()
+
+                        // 5. Endpoints públicos del backend
+                        .requestMatchers("/api/login", "/api/registro", "/api/recuperar", "/api/estado-solicitud/**", "/api/cambiar-password").permitAll()
+
+                        // 6. Endpoints de administración (solo ADMIN)
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+
+                        // 7. Endpoints de RRHH
+                        .requestMatchers("/api/rrhh/**").hasRole("RRHH")
+
+                        // 8. Cualquier otra petición requiere autenticación
+                        .anyRequest().authenticated()
+                )
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.ALWAYS));
+
+        return http.build();
+    }
+
+    @Bean
+    public BCryptPasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
+    }
+}
