@@ -7,7 +7,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
-  <link rel="stylesheet" href="../../css/estilo.css">
+  <link rel="stylesheet" href="../css/estilo.css">
+  <link rel="icon" type="image/png" href="../img/logo.png">
   <style>
     body { background: #f4f6f9; display: flex; align-items: center; justify-content: center; min-height: 100vh; }
   </style>
@@ -17,9 +18,18 @@
   <h2 class="text-center mb-4"><i class="bi bi-person-plus"></i> Registro de Practicante</h2>
   <form id="formRegistro">
     <div class="row">
+      <!-- Tipo de Documento -->
       <div class="col-md-6 mb-3">
-        <label class="form-label">DNI</label>
-        <input type="text" class="form-control" id="dni" required>
+        <label class="form-label">Tipo de Documento</label>
+        <select class="form-control" id="tipoDocumento" onchange="cambiarTipoDocumento()">
+          <option value="DNI">DNI (Perú)</option>
+          <option value="CE">Carnet de Extranjería</option>
+        </select>
+      </div>
+      <!-- Número de Documento -->
+      <div class="col-md-6 mb-3">
+        <label class="form-label">Número de Documento</label>
+        <input type="text" class="form-control" id="dni" maxlength="8" required>
       </div>
       <div class="col-md-6 mb-3">
         <label class="form-label">Correo electrónico</label>
@@ -36,6 +46,7 @@
       <div class="col-md-6 mb-3">
         <label class="form-label">Contraseña</label>
         <input type="password" class="form-control" id="password" required>
+        <small class="text-muted">Debe tener al menos 2 caracteres especiales diferentes.</small>
       </div>
       <div class="col-md-6 mb-3">
         <label class="form-label">Confirmar contraseña</label>
@@ -55,6 +66,18 @@
 </div>
 
 <script>
+  function cambiarTipoDocumento() {
+    const tipo = document.getElementById('tipoDocumento').value;
+    const input = document.getElementById('dni');
+    if (tipo === 'DNI') {
+      input.maxLength = 8;
+      input.placeholder = "8 dígitos";
+    } else {
+      input.maxLength = 11;
+      input.placeholder = "11 dígitos";
+    }
+  }
+
   document.getElementById('formRegistro').addEventListener('submit', async (e) => {
       e.preventDefault();
       const data = {
@@ -72,9 +95,16 @@
           body: JSON.stringify(data)
       });
       const msg = await res.text();
-      document.getElementById('mensajeRegistro').innerHTML = res.ok
-          ? `<div class="alerta alerta-exito">${msg}</div>`
-          : `<div class="alerta alerta-error">${msg}</div>`;
+      const resultDiv = document.getElementById('mensajeRegistro');
+      if (res.ok) {
+          resultDiv.innerHTML = `<div class="alerta alerta-exito">${msg}. Se limpiará el formulario en 5 segundos.</div>`;
+          setTimeout(() => {
+            document.getElementById('formRegistro').reset();
+            resultDiv.innerHTML = '';
+          }, 5000);
+      } else {
+          resultDiv.innerHTML = `<div class="alerta alerta-error">${msg}</div>`;
+      }
   });
 </script>
 </body>

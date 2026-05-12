@@ -132,7 +132,12 @@
             const resultDiv = document.getElementById('resultadoCreacion');
             if (res.ok) {
                 const data = await res.json();
-                resultDiv.innerHTML = `<div class="alerta alerta-exito">Usuario creado exitosamente. ID: ${data.id}</div>`;
+                resultDiv.innerHTML = `<div class="alerta alerta-exito">Usuario creado exitosamente. ID: ${data.id}. Se limpiará el formulario en 5 segundos.</div>`;
+                // Limpiar formulario después de 5 segundos
+                setTimeout(() => {
+                    document.getElementById('formCrearUsuario').reset();
+                    resultDiv.innerHTML = '';
+                }, 5000);
             } else {
                 const error = await res.text();
                 resultDiv.innerHTML = `<div class="alerta alerta-error">Error: ${error}</div>`;

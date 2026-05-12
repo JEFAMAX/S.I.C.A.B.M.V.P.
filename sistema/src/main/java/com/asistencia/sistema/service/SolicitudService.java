@@ -16,6 +16,9 @@ public class SolicitudService {
     @Autowired
     private SolicitudRepository solicitudRepository;
 
+    @Autowired
+    private EmailService emailService;
+
     // Crear una nueva solicitud (corrección o justificación)
     public Solicitud crearSolicitud(Usuario practicante, String tipo, String motivo, LocalDate fechaSolicitada) {
         Solicitud solicitud = new Solicitud();
@@ -37,24 +40,50 @@ public class SolicitudService {
         return solicitudRepository.findByEstado("PENDIENTE");
     }
 
-    // Aprobar una solicitud
+    // Aprobar una solicitud (y notificar al practicante por correo)
     public Solicitud aprobarSolicitud(Long id) {
         Optional<Solicitud> opt = solicitudRepository.findById(id);
         if (opt.isPresent()) {
             Solicitud s = opt.get();
             s.setEstado("APROBADO");
-            return solicitudRepository.save(s);
+            Solicitud guardada = solicitudRepository.save(s);
+
+            // Enviar correo de notificación al practicante
+            Usuario practicante = guardada.getUsuario();
+            if (practicante.getCorreo() != null && !practicante.getCorreo().isEmpty()) {
+                emailService.enviarCorreo(
+                        practicante.getCorreo(),
+                        "Solicitud de " + guardada.getTipo() + " - Municipalidad de La Victoria",
+                        "Su solicitud de " + guardada.getTipo().toLowerCase() +
+                                " ha sido APROBADA.\n\nMotivo: " + guardada.getMotivo()
+                );
+            }
+
+            return guardada;
         }
         throw new RuntimeException("Solicitud no encontrada");
     }
 
-    // Rechazar una solicitud
+    // Rechazar una solicitud (y notificar al practicante por correo)
     public Solicitud rechazarSolicitud(Long id) {
         Optional<Solicitud> opt = solicitudRepository.findById(id);
         if (opt.isPresent()) {
             Solicitud s = opt.get();
             s.setEstado("RECHAZADO");
-            return solicitudRepository.save(s);
+            Solicitud guardada = solicitudRepository.save(s);
+
+            // Enviar correo de notificación al practicante
+            Usuario practicante = guardada.getUsuario();
+            if (practicante.getCorreo() != null && !practicante.getCorreo().isEmpty()) {
+                emailService.enviarCorreo(
+                        practicante.getCorreo(),
+                        "Solicitud de " + guardada.getTipo() + " - Municipalidad de La Victoria",
+                        "Su solicitud de " + guardada.getTipo().toLowerCase() +
+                                " ha sido RECHAZADA.\n\nMotivo: " + guardada.getMotivo()
+                );
+            }
+
+            return guardada;
         }
         throw new RuntimeException("Solicitud no encontrada");
     }

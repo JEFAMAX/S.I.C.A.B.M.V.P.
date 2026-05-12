@@ -5,6 +5,11 @@ import com.asistencia.sistema.model.RegistroAsistencia;
 import com.asistencia.sistema.model.Usuario;
 import com.asistencia.sistema.repository.RegistroAsistenciaRepository;
 import com.asistencia.sistema.repository.UsuarioRepository;
+import com.itextpdf.kernel.pdf.PdfDocument;
+import com.itextpdf.kernel.pdf.PdfWriter;
+import com.itextpdf.layout.Document;
+import com.itextpdf.layout.element.Paragraph;
+import com.itextpdf.layout.element.Table;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,7 +34,7 @@ public class ReporteService {
     @Autowired
     private AsistenciaService asistenciaService;
 
-    // Obtener todos los registros de un día (general)
+    // Obtener todos los registros de un día
     public List<RegistroAsistencia> obtenerRegistrosDelDia(LocalDate fecha) {
         return registroRepo.findByFecha(fecha.atStartOfDay(), fecha.plusDays(1).atStartOfDay());
     }
@@ -38,7 +43,6 @@ public class ReporteService {
     public DashboardDiario obtenerDashboard(LocalDate fecha) {
         List<RegistroAsistencia> registros = obtenerRegistrosDelDia(fecha);
 
-        // Contar usuarios únicos con entrada válida (A_TIEMPO o TARDANZA)
         Set<String> dnisAsistencia = registros.stream()
                 .filter(r -> r.getTipo().equals("ENTRADA") &&
                         ("A_TIEMPO".equals(r.getEstado()) || "TARDANZA".equals(r.getEstado())))
@@ -53,7 +57,7 @@ public class ReporteService {
         return new DashboardDiario(fecha.toString(), asistencias, tardanzas, faltas, justificados);
     }
 
-    // Generar Excel diario general (admin/rrhh)
+    // Generar Excel diario general
     public byte[] generarExcelDiario(LocalDate fecha) throws Exception {
         List<RegistroAsistencia> registros = obtenerRegistrosDelDia(fecha);
         return generarExcelDesdeRegistros(registros, fecha);
@@ -67,12 +71,11 @@ public class ReporteService {
         return generarExcelDesdeRegistros(registros, fecha);
     }
 
-    // Método auxiliar que construye el Excel a partir de una lista de registros
+    // Método auxiliar para Excel (ya existente)
     private byte[] generarExcelDesdeRegistros(List<RegistroAsistencia> registros, LocalDate fecha) throws Exception {
         Workbook workbook = new XSSFWorkbook();
         Sheet sheet = workbook.createSheet("Asistencia " + fecha);
 
-        // Cabecera incluyendo minutos
         Row header = sheet.createRow(0);
         header.createCell(0).setCellValue("DNI");
         header.createCell(1).setCellValue("Nombre");
@@ -93,12 +96,47 @@ public class ReporteService {
             row.createCell(4).setCellValue(r.getFechaHora().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")));
             row.createCell(5).setCellValue(r.getEstado());
             row.createCell(6).setCellValue(r.getHorasTrabajadas());
-            row.createCell(7).setCellValue(Math.round(r.getHorasTrabajadas() * 60)); // minutos
+            row.createCell(7).setCellValue(Math.round(r.getHorasTrabajadas() * 60));
         }
 
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
         workbook.write(bos);
         workbook.close();
+        return bos.toByteArray();
+    }
+
+    // ========== NUEVO: Generar PDF diario ==========
+    public byte[] generarPdfDiario(LocalDate fecha) throws Exception {
+        List<RegistroAsistencia> registros = obtenerRegistrosDelDia(fecha);
+
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        PdfWriter writer = new PdfWriter(bos);
+        PdfDocument pdf = new PdfDocument(writer);
+        Document document = new Document(pdf);
+
+        // Título
+        document.add(new Paragraph("Reporte de Asistencia - " + fecha.toString())
+                .setBold().setFontSize(16));
+        document.add(new Paragraph(" ")); // espacio
+
+        // Tabla con los datos
+        Table table = new Table(5);
+        table.addCell("DNI");
+        table.addCell("Nombre");
+        table.addCell("Tipo");
+        table.addCell("Estado");
+        table.addCell("Horas");
+
+        for (RegistroAsistencia r : registros) {
+            table.addCell(r.getUsuario().getDni());
+            table.addCell(r.getUsuario().getNombre() + " " + r.getUsuario().getApellido());
+            table.addCell(r.getTipo());
+            table.addCell(r.getEstado());
+            table.addCell(String.valueOf(r.getHorasTrabajadas()));
+        }
+        document.add(table);
+        document.close();
+
         return bos.toByteArray();
     }
 }

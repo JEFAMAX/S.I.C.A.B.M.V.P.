@@ -95,15 +95,16 @@
         const dni = document.getElementById('dniBusqueda').value.trim();
         if (!dni) return;
         try {
-            const res = await fetch(`/api/practicante/datos/${dni}`);
+            // NUEVO: usa el endpoint que permite buscar cualquier usuario
+            const res = await fetch(`/api/usuario/datos/${dni}`);
             if (res.ok) {
                 const data = await res.json();
                 document.getElementById('nombre').value = data.nombre || '';
                 document.getElementById('apellido').value = data.apellido || '';
                 document.getElementById('correo').value = data.correo || '';
+                document.getElementById('rol').value = data.rol || '';
                 document.getElementById('horasContrato').value = data.horasContrato || 360;
                 document.getElementById('areaId').value = data.areaId || '';
-                // Establecer el rol desde los datos (si el endpoint lo incluyera; si no, lo podemos buscar con otro endpoint)
                 document.getElementById('formularioEdicion').style.display = 'block';
                 dniActual = dni;
             } else {

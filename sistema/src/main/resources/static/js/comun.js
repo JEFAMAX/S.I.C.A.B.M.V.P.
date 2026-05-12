@@ -1,8 +1,16 @@
 (function() {
+    // ── INYECTAR FAVICON PERSONALIZADO ──
+    (function() {
+        const link = document.createElement('link');
+        link.rel = 'icon';
+        link.type = 'image/png';
+        link.href = '/img/logo.png';
+        document.head.appendChild(link);
+    })();
+
     const usuario = JSON.parse(localStorage.getItem('usuario'));
     // Verificar que el usuario tenga sesión activa
     if (!usuario) {
-        // Si no hay usuario, redirigir al login
         if (!window.location.pathname.includes('index.html') &&
             !window.location.pathname.includes('registro') &&
             !window.location.pathname.includes('recuperacion') &&
@@ -17,6 +25,13 @@
     function cargarSidebar(menuId, rol) {
         const menu = document.getElementById(menuId);
         if (!menu) return;
+
+        // ── INSERTAR LOGO INSTITUCIONAL EN EL SIDEBAR ──
+        const sidebarHeader = document.querySelector('.sidebar h5');
+        if (sidebarHeader) {
+            sidebarHeader.innerHTML = `<img src="/img/logo.png" alt="Logo Muni" style="width:32px; height:auto; margin-right:8px;"> Asistencia`;
+        }
+
         const items = [{ texto: 'Inicio', icono: 'bi-house', url: `/paginas/${obtenerPanelUrl(rol)}` }];
 
         if (rol === 'PRACTICANTE') {
@@ -26,6 +41,7 @@
         } else if (rol === 'OPERADOR') {
             items.push({ texto: 'Dashboard', icono: 'bi-speedometer2', url: '/paginas/operador/dashboard.html' });
             items.push({ texto: 'Solicitudes', icono: 'bi-file-earmark-text', url: '/paginas/operador/solicitudes.html' });
+            items.push({ texto: 'Registrar Asistencia Anterior', icono: 'bi-clock-history', url: '/paginas/operador/registro-anterior.html' });
         } else if (rol === 'JEFE') {
             items.push({ texto: 'Dashboard', icono: 'bi-speedometer2', url: '/paginas/jefe-oficina/dashboard.html' });
         } else if (rol === 'RRHH') {
@@ -34,9 +50,9 @@
             items.push({ texto: 'Asignar Horario Practicante', icono: 'bi-calendar3', url: '/paginas/rrhh/asignar-horario.html' });
             items.push({ texto: 'Actualizar Datos Practicante', icono: 'bi-pencil-square', url: '/paginas/rrhh/actualizar-datos-practicante.html' });
             items.push({ texto: 'Auditoría', icono: 'bi-journal-check', url: '/paginas/rrhh/auditoria.html' });
+            items.push({ texto: 'Registrar Practicante', icono: 'bi-person-plus', url: '/paginas/rrhh/crear-practicante.html' });
         } else if (rol === 'ADMIN') {
             items.push({ texto: 'Dashboard', icono: 'bi-speedometer2', url: '/paginas/admin/dashboard.html' });
-            // 👇 LÍNEA AGREGADA
             items.push({ texto: 'Gestión Solicitudes', icono: 'bi-exclamation-triangle', url: '/paginas/admin/gestion-solicitudes.html' });
             items.push({ texto: 'Auditoría', icono: 'bi-journal-check', url: '/paginas/admin/auditoria.html' });
             items.push({ texto: 'Asignar Horario Practicante', icono: 'bi-calendar3', url: '/paginas/admin/asignar-horario.html' });

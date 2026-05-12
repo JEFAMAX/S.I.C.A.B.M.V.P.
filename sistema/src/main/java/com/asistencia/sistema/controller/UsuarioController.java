@@ -89,9 +89,13 @@ public class UsuarioController {
     // ========== CREAR USUARIO (solo admin) ==========
     @PostMapping("/crear")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Usuario> crearUsuario(@RequestBody Usuario usuario) {
-        Usuario nuevo = usuarioService.guardar(usuario);
-        return ResponseEntity.ok(nuevo);
+    public ResponseEntity<?> crearUsuario(@RequestBody Usuario usuario) {
+        try {
+            Usuario nuevo = usuarioService.guardar(usuario);
+            return ResponseEntity.ok(nuevo);
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
     }
 
     // ========== CREAR PRACTICANTE ==========
@@ -187,6 +191,45 @@ public class UsuarioController {
         };
         LoginResponse respuesta = new LoginResponse("INVALID", mensaje);
         return ResponseEntity.status(status).body(respuesta);
+    }
+
+    @PostMapping("/operador/registrar-asistencia-anterior")
+    @PreAuthorize("hasRole('OPERADOR')")
+    public ResponseEntity<String> registrarAsistenciaAnterior(@RequestBody Map<String, Object> body) {
+        String dniOperador = SecurityContextHolder.getContext().getAuthentication().getName();
+        String dniPracticante = (String) body.get("dni");
+        String tipo = (String) body.get("tipo"); // ENTRADA o SALIDA
+        LocalDate fecha = LocalDate.parse((String) body.get("fecha")); // La fecha del registro
+        String hora = (String) body.get("hora"); // Ej: "08:00"
+
+        // Validar que la fecha sea estrictamente menor a hoy
+        if (!fecha.isBefore(LocalDate.now())) {
+            return ResponseEntity.badRequest().body("Solo se pueden registrar asistencias de días anteriores.");
+        }
+
+        // Buscar al practicante
+        Usuario practicante = usuarioRepository.findByDni(dniPracticante)
+                .orElse(null);
+        if (practicante == null || practicante.getRol() != Rol.PRACTICANTE) {
+            return ResponseEntity.badRequest().body("El DNI no pertenece a un practicante.");
+        }
+
+        // Crear el registro de asistencia manual
+        LocalDateTime fechaHora = LocalDateTime.of(fecha, LocalTime.parse(hora));
+        RegistroAsistencia registro = new RegistroAsistencia();
+        registro.setUsuario(practicante);
+        registro.setFechaHora(fechaHora);
+        registro.setTipo(tipo);
+        registro.setEstado("REGISTRO_MANUAL");
+        registro.setHorasTrabajadas(0); // Se calculará cuando se registre la salida
+
+        registroRepo.save(registro);
+
+        // Registrar en auditoría
+        auditoriaService.registrar(dniOperador, "REGISTRO_MANUAL",
+                "Registro manual de " + tipo + " para " + dniPracticante + " en fecha " + fecha.toString());
+
+        return ResponseEntity.ok("Asistencia registrada correctamente.");
     }
 
     // ========== ENCUESTA ==========
@@ -437,6 +480,21 @@ public class UsuarioController {
                     .header("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
                     .header("Content-Disposition", "attachment; filename=asistencia_" + fecha + ".xlsx")
                     .body(excel);
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError().build();
+        }
+    }
+
+    @GetMapping("/reportes/pdf/{fecha}")
+    @PreAuthorize("hasAnyRole('ADMIN','RRHH')")
+    public ResponseEntity<byte[]> descargarPdf(@PathVariable String fecha) {
+        try {
+            LocalDate fechaObj = LocalDate.parse(fecha);
+            byte[] pdf = reporteService.generarPdfDiario(fechaObj);
+            return ResponseEntity.ok()
+                    .header("Content-Type", "application/pdf")
+                    .header("Content-Disposition", "attachment; filename=asistencia_" + fecha + ".pdf")
+                    .body(pdf);
         } catch (Exception e) {
             return ResponseEntity.internalServerError().build();
         }
@@ -771,6 +829,32 @@ public class UsuarioController {
 
         auditoriaService.registrar(dniAdmin, "ACTUALIZACION_USUARIO", "Admin actualizó datos de " + dniObjetivo);
         return ResponseEntity.ok("Datos del usuario actualizados correctamente.");
+    }
+
+    // ========== NUEVO: Obtener datos de cualquier usuario (solo admin) ==========
+    @GetMapping("/usuario/datos/{dni}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Map<String, Object>> obtenerDatosUsuario(@PathVariable String dni) {
+        Usuario user = usuarioRepository.findByDni(dni).orElse(null);
+        if (user == null) {
+            return ResponseEntity.notFound().build();
+        }
+
+        Map<String, Object> resp = new HashMap<>();
+        resp.put("dni", user.getDni());
+        resp.put("nombre", user.getNombre());
+        resp.put("apellido", user.getApellido());
+        resp.put("correo", user.getCorreo());
+        resp.put("rol", user.getRol().name());
+        resp.put("areaId", user.getArea() != null ? user.getArea().getId() : null);
+
+        // Horas de contrato (solo si es practicante)
+        if (user.getRol() == Rol.PRACTICANTE) {
+            HorarioUsuario horario = horarioUsuarioRepository.findByUsuario(user).orElse(null);
+            resp.put("horasContrato", horario != null ? horario.getHorasContrato() : 360);
+        }
+
+        return ResponseEntity.ok(resp);
     }
 
     @GetMapping("/mi-progreso")

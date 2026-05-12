@@ -23,6 +23,8 @@ public class RecuperacionService {
     private SolicitudRecuperacionRepository solicitudRepository;
 
     @Autowired
+    private EmailService emailService;
+    @Autowired
     private BCryptPasswordEncoder passwordEncoder;
 
     public void solicitarRecuperacion(String dni, String contacto) {
@@ -65,7 +67,15 @@ public class RecuperacionService {
         solicitud.setEstado("APROBADA");
         solicitud.setPasswordTemporalPlano(temporal); // Guardar plano para mostrarlo
         solicitudRepository.save(solicitud);
-
+        // Enviar correo de notificación al usuario
+        if (usuario.getCorreo() != null && !usuario.getCorreo().isEmpty()) {
+            emailService.enviarCorreo(
+                    usuario.getCorreo(),
+                    "Recuperación de Contraseña - Municipalidad de La Victoria",
+                    "Su solicitud ha sido APROBADA.\n\nContraseña temporal: " + temporal +
+                            "\n\nEsta contraseña expira en 20 minutos. Debe cambiarla al iniciar sesión."
+            );
+        }
         return temporal;
     }
 
@@ -74,6 +84,18 @@ public class RecuperacionService {
                 .orElseThrow(() -> new RuntimeException("Solicitud no encontrada."));
         solicitud.setEstado("RECHAZADA");
         solicitudRepository.save(solicitud);
+        // Enviar correo de notificación al usuario
+        Optional<Usuario> userOpt = usuarioRepository.findByDni(solicitud.getDni());
+        if (userOpt.isPresent()) {
+            Usuario usuario = userOpt.get();
+            if (usuario.getCorreo() != null && !usuario.getCorreo().isEmpty()) {
+                emailService.enviarCorreo(
+                        usuario.getCorreo(),
+                        "Recuperación de Contraseña - Municipalidad de La Victoria",
+                        "Su solicitud ha sido RECHAZADA.\n\nPor favor, contacte al administrador para más información."
+                );
+            }
+        }
     }
 
     public boolean validarPasswordTemporal(Usuario usuario, String passwordIngresada) {
