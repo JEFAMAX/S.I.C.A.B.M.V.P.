@@ -6,7 +6,6 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
-    <link rel="stylesheet" href="../../css/estilo.css">
 </head>
 <body>
 <div class="container-fluid">
@@ -75,13 +74,13 @@
     </div>
 </div>
 
-<script src="../../js/comun.js"></script>
+<script src="/sistema/js/comun.js"></script>
 <script>
     cargarSidebar('menu', window.usuarioActual.rol);
     let dniActual = null;
 
     async function cargarAreas() {
-        const res = await fetch('/api/areas');
+        const res = await fetch('/sistema/api/areas');
         if (res.ok) {
             const areas = await res.json();
             const select = document.getElementById('areaId');
@@ -95,8 +94,7 @@
         const dni = document.getElementById('dniBusqueda').value.trim();
         if (!dni) return;
         try {
-            // NUEVO: usa el endpoint que permite buscar cualquier usuario
-            const res = await fetch(`/api/usuario/datos/${dni}`);
+            const res = await fetch(`/sistema/api/usuario/datos/${dni}`);
             if (res.ok) {
                 const data = await res.json();
                 document.getElementById('nombre').value = data.nombre || '';
@@ -128,7 +126,7 @@
             horasContrato: document.getElementById('horasContrato').value,
             passwordAdmin: document.getElementById('passwordAdmin').value
         };
-        const res = await fetch('/api/actualizar-usuario', {
+        const res = await fetch('/sistema/api/actualizar-usuario', {
             method: 'PUT',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify(body)

@@ -7,7 +7,6 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
-    <link rel="stylesheet" href="../../css/estilo.css">
     <style>
         @media print {
             body * { visibility: hidden; }
@@ -42,10 +41,10 @@
     </div>
 </div>
 
-<script src="../../js/comun.js"></script>
+<script src="/sistema/js/comun.js"></script>
 <script>
     cargarSidebar('menu', window.usuarioActual.rol);
-    fetch('/api/historial').then(res => res.json()).then(data => {
+    fetch('/sistema/api/historial').then(res => res.json()).then(data => {
         document.getElementById('tablaHistorial').innerHTML = data.map(r =>
             `<tr><td>${new Date(r.fechaHora).toLocaleString()}</td><td>${r.tipo}</td><td>${r.estado}</td><td>${r.horasTrabajadas}</td></tr>`
         ).join('');
@@ -53,7 +52,7 @@
 
     function exportarExcel() {
         const fecha = new Date().toISOString().split('T')[0];
-        window.open(`/api/reportes/excel/${fecha}`, '_blank');
+        window.open(`/sistema/api/reportes/excel/${fecha}`, '_blank');
     }
 </script>
 </body>

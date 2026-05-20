@@ -7,7 +7,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
-    <link rel="stylesheet" href="../../css/estilo.css">
+    <link rel="stylesheet" href="/sistema/css/estilo.css">
 </head>
 <body>
 <div class="container-fluid">
@@ -18,38 +18,22 @@
             <ul class="nav flex-column" id="menu"></ul>
         </nav>
         <main class="col-md-9 ms-sm-auto col-lg-10 px-4 py-4">
-            <h2><i class="bi bi-exclamation-triangle me-2"></i>Solicitudes Pendientes</h2>
-            <ul class="nav nav-tabs mb-4">
-                <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#tab-recuperacion">Recuperación de Contraseña</a></li>
-                <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-correccion">Corrección / Justificación</a></li>
-            </ul>
-            <div class="tab-content">
-                <div class="tab-pane fade show active" id="tab-recuperacion">
-                    <table class="table">
-                        <thead><tr><th>ID</th><th>DNI</th><th>Contacto</th><th>Acción</th></tr></thead>
-                        <tbody id="tablaRecuperacion"></tbody>
-                    </table>
-                </div>
-                <div class="tab-pane fade" id="tab-correccion">
-                    <table class="table">
-                        <thead><tr><th>ID</th><th>DNI</th><th>Tipo</th><th>Motivo</th><th>Acción</th></tr></thead>
-                        <tbody id="tablaCorreccion"></tbody>
-                    </table>
-                </div>
-            </div>
+            <h2><i class="bi bi-exclamation-triangle me-2"></i>Solicitudes de Recuperación de Contraseña</h2>
+            <table class="table">
+                <thead><tr><th>ID</th><th>DNI</th><th>Contacto</th><th>Acción</th></tr></thead>
+                <tbody id="tablaRecuperacion"></tbody>
+            </table>
         </main>
     </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-<script src="../../js/comun.js"></script>
+<script src="/sistema/js/comun.js"></script>
 <script>
     cargarSidebar('menu', window.usuarioActual.rol);
     cargarRecuperacion();
-    cargarCorreccion();
 
     async function cargarRecuperacion() {
-        const res = await fetch('/api/admin/solicitudes');
+        const res = await fetch('/sistema/api/admin/solicitudes');
         if (res.ok) {
             const data = await res.json();
             document.getElementById('tablaRecuperacion').innerHTML = data.map(s =>
@@ -59,36 +43,17 @@
             ).join('');
         }
     }
-    async function cargarCorreccion() {
-        const res = await fetch('/api/admin/solicitudes-correccion/pendientes');
-        if (res.ok) {
-            const data = await res.json();
-            document.getElementById('tablaCorreccion').innerHTML = data.map(s =>
-                `<tr><td>${s.id}</td><td>${s.usuario?.dni || ''}</td><td>${s.tipo}</td><td>${s.motivo}</td>
-                 <td><button class="btn btn-sm btn-success" onclick="aprobarCor(${s.id})">Aprobar</button>
-                     <button class="btn btn-sm btn-danger" onclick="rechazarCor(${s.id})">Rechazar</button></td></tr>`
-            ).join('');
-        }
-    }
+
     async function aprobarRec(id) {
-        await fetch(`/api/admin/solicitudes/${id}/aprobar`, {method:'POST'});
+        await fetch(`/sistema/api/admin/solicitudes/${id}/aprobar`, {method:'POST'});
         cargarRecuperacion();
         alert('Solicitud aprobada. Se ha generado una contraseña temporal.');
     }
+
     async function rechazarRec(id) {
-        await fetch(`/api/admin/solicitudes/${id}/rechazar`, {method:'POST'});
+        await fetch(`/sistema/api/admin/solicitudes/${id}/rechazar`, {method:'POST'});
         cargarRecuperacion();
         alert('Solicitud rechazada.');
-    }
-    async function aprobarCor(id) {
-        await fetch(`/api/admin/solicitudes-correccion/${id}/aprobar`, {method:'POST'});
-        cargarCorreccion();
-        alert('Corrección aprobada.');
-    }
-    async function rechazarCor(id) {
-        await fetch(`/api/admin/solicitudes-correccion/${id}/rechazar`, {method:'POST'});
-        cargarCorreccion();
-        alert('Corrección rechazada.');
     }
 </script>
 </body>

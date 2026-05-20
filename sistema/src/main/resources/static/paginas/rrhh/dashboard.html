@@ -6,7 +6,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
-    <link rel="stylesheet" href="../../css/estilo.css">
+    <link rel="stylesheet" href="/sistema/css/estilo.css">
 </head>
 <body>
 <div class="container-fluid">
@@ -19,13 +19,19 @@
         <main class="col-md-9 ms-sm-auto col-lg-10 px-4 py-4">
             <h2><i class="bi bi-speedometer2 me-2"></i>Dashboard</h2>
             <div class="mb-4 d-flex align-items-center gap-2">
-                <input type="date" id="fechaDash" class="form-control w-auto" onchange="cargarDashboard()">
-                <!-- NUEVO: Botón de descarga PDF -->
+                <input type="date" id="fechaDash" class="form-control w-auto" onchange="cargarTodo()">
                 <button class="btn btn-sm btn-outline" onclick="descargarPdf()" title="Descargar reporte en PDF">
                     <i class="bi bi-file-pdf"></i> PDF
                 </button>
             </div>
             <div class="row" id="tarjetas"></div>
+
+            <!-- NUEVA SECCIÓN: Tabla de practicantes del día -->
+            <hr class="my-4">
+            <h4>Practicantes del día</h4>
+            <div id="tablaPracticantes"></div>
+            <div id="paginacion" class="d-flex justify-content-center gap-2 mt-3"></div>
+
             <hr class="my-4">
             <h4>Buscar Practicante</h4>
             <div class="input-group mb-3 w-50">
@@ -37,15 +43,20 @@
     </div>
 </div>
 
-<script src="../../js/comun.js"></script>
+<script src="/sistema/js/comun.js"></script>
 <script>
     cargarSidebar('menu', window.usuarioActual.rol);
     document.getElementById('fechaDash').valueAsDate = new Date();
-    cargarDashboard();
+    cargarTodo();
+
+    function cargarTodo() {
+        cargarDashboard();
+        cargarTablaPracticantes();
+    }
 
     async function cargarDashboard() {
         const fecha = document.getElementById('fechaDash').value;
-        const url = `/api/dashboard/${fecha}`;
+        const url = `/sistema/api/dashboard/${fecha}`;
         try {
             const res = await fetch(url);
             if (res.ok) {
@@ -63,30 +74,56 @@
         } catch(e) {}
     }
 
+    // ─── TABLA DE PRACTICANTES CON PAGINACIÓN ───
+    let paginaActual = 0;
+    let dniBusquedaActual = '';
+
+    async function cargarTablaPracticantes() {
+        const fecha = document.getElementById('fechaDash').value;
+        const url = `/sistema/api/dashboard/practicantes/${fecha}?pagina=${paginaActual}&dniBusqueda=${dniBusquedaActual}`;
+        const res = await fetch(url);
+        if (res.ok) {
+            const data = await res.json();
+            const practicantes = data.practicantes;
+            let html = '<table class="table"><thead><tr><th>Apellidos</th><th>Nombres</th><th>DNI</th><th>Área</th><th>Entrada</th><th>Salida</th></tr></thead><tbody>';
+            if (practicantes.length === 0) {
+                html += '<tr><td colspan="6">No se encontraron practicantes para la fecha seleccionada.</td></tr>';
+            } else {
+                practicantes.forEach(p => {
+                    html += `<tr><td>${p.apellidos}</td><td>${p.nombres}</td><td>${p.dni}</td><td>${p.area}</td><td>${p.horaEntrada}</td><td>${p.horaSalida}</td></tr>`;
+                });
+            }
+            html += '</tbody></table>';
+            document.getElementById('tablaPracticantes').innerHTML = html;
+
+            // Paginación
+            let pagHtml = '';
+            if (data.pagina > 0) {
+                pagHtml += `<button class="btn btn-sm btn-outline" onclick="cambiarPagina(${data.pagina - 1})">Anterior</button>`;
+            }
+            if (data.pagina < data.totalPaginas - 1) {
+                pagHtml += `<button class="btn btn-sm btn-outline" onclick="cambiarPagina(${data.pagina + 1})">Siguiente</button>`;
+            }
+            document.getElementById('paginacion').innerHTML = pagHtml;
+        }
+    }
+
+    function cambiarPagina(pagina) {
+        paginaActual = pagina;
+        cargarTablaPracticantes();
+    }
+
     async function buscarPracticante() {
         const dni = document.getElementById('dniBuscar').value.trim();
         if (!dni) return;
-        try {
-            const res = await fetch(`/api/practicante/buscar/${dni}`);
-            const div = document.getElementById('resultadoBusqueda');
-            if (res.ok) {
-                const data = await res.json();
-                div.innerHTML = `<div class="alert alert-info">
-                    <strong>${data.nombre}</strong> (${data.dni})<br>
-                    Área: ${data.area}<br>
-                    Días asistidos: ${data.diasAsistidos}<br>
-                    Horas totales: ${data.totalHoras}
-                </div>`;
-            } else {
-                div.innerHTML = '<div class="alert alert-danger">No se encontró al practicante.</div>';
-            }
-        } catch(e) {}
+        dniBusquedaActual = dni;
+        paginaActual = 0;
+        cargarTablaPracticantes();
     }
 
-    // NUEVA FUNCIÓN: Descargar PDF de la fecha seleccionada
     function descargarPdf() {
         const fecha = document.getElementById('fechaDash').value;
-        window.open(`/api/reportes/pdf/${fecha}`, '_blank');
+        window.open(`/sistema/api/reportes/pdf/${fecha}`, '_blank');
     }
 </script>
 </body>

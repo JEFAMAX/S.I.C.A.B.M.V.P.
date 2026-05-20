@@ -7,7 +7,6 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
-    <link rel="stylesheet" href="../../css/estilo.css">
 </head>
 <body>
 <div class="container-fluid">
@@ -31,7 +30,7 @@
     </div>
 </div>
 
-<script src="../../js/comun.js"></script>
+<script src="/sistema/js/comun.js"></script>
 <script>
     cargarSidebar('menu', window.usuarioActual.rol);
     const rol = window.usuarioActual.rol;
@@ -90,7 +89,7 @@
             const fecha = document.getElementById('fechaSolicitada').value;
             const tipo = document.getElementById('tipo').value;
             const motivo = document.getElementById('motivo').value;
-            const res = await fetch('/api/solicitudes', {
+            const res = await fetch('/sistema/api/solicitudes', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ dniPracticante, tipo, motivo, fechaSolicitada: fecha })
@@ -107,7 +106,7 @@
     }
 
     async function cargarSolicitudes() {
-        const res = await fetch('/api/solicitudes');
+        const res = await fetch('/sistema/api/solicitudes');
         if (res.ok) {
             const data = await res.json();
             document.getElementById('tablaSolicitudes').innerHTML = data.map(s =>
