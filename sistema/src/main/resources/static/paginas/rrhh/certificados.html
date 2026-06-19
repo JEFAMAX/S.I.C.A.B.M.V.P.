@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Certificados - RRHH</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
+    <link rel="stylesheet" href="/sicabmvp/css/estilo.css">
+</head>
+<body>
+<div class="container-fluid">
+    <div class="row">
+        <nav class="col-md-3 col-lg-2 sidebar d-md-block">
+            <h5><i class="bi bi-building"></i> Asistencia</h5>
+            <hr>
+            <ul class="nav flex-column" id="menu"></ul>
+        </nav>
+        <main class="col-md-9 ms-sm-auto col-lg-10 px-4 py-4">
+            <h2><i class="bi bi-award me-2"></i>Certificados de Prácticas</h2>
+            <table class="table">
+                <thead>
+                <tr><th>DNI</th><th>Nombre Completo</th><th>Área</th><th>Horas Cumplidas</th><th>Días Asistidos</th><th>Progreso</th><th>Validado Op.</th><th>Validado Jefe</th><th>Estado</th><th>Acción</th></tr>
+                </thead>
+                <tbody id="tablaPracticantes"></tbody>
+            </table>
+        </main>
+    </div>
+</div>
+
+<script src="/sicabmvp/js/comun.js"></script>
+<script>
+    cargarSidebar('menu', window.usuarioActual.rol);
+    cargarPracticantes();
+
+    async function cargarPracticantes() {
+        const res = await fetch('/sicabmvp/api/rrhh/progreso-practicantes');
+        if (res.ok) {
+            const data = await res.json();
+            const tbody = document.getElementById('tablaPracticantes');
+            tbody.innerHTML = data.map(p => {
+                const validadoOp = p.validadoOperador ? '✔️' : '⏳';
+                const validadoJefe = p.validadoJefe ? '✔️' : '⏳';
+                const todasValidaciones = p.porcentaje >= 100 && p.validadoJefe && p.validadoOperador;
+                const certificadoGenerado = p.certificadoAprobado;
+                let estadoFinal = '';
+                let btnAccion = '';
+                if (certificadoGenerado) {
+                    estadoFinal = '<span class="badge bg-success">Aprobado</span>';
+                    btnAccion = `<button class="btn btn-sm btn-success" onclick="descargarCertificado('${p.dni}')"><i class="bi bi-download"></i> Certificado</button>`;
+                } else if (todasValidaciones) {
+                    estadoFinal = '<span class="badge bg-warning text-dark">Listo para validar</span>';
+                    btnAccion = `<button class="btn btn-sm btn-primary" onclick="validarRRHH('${p.dni}')"><i class="bi bi-check-circle"></i> Validar</button>`;
+                } else {
+                    estadoFinal = '<span class="badge bg-secondary">Pendiente</span>';
+                    btnAccion = '<button class="btn btn-sm btn-secondary" disabled>Esperar validaciones</button>';
+                }
+                return `<tr>
+                    <td>${p.dni}</td><td>${p.nombreCompleto}</td><td>${p.area}</td>
+                    <td>${Math.floor(p.horasAcumuladas)} / ${Math.floor(p.horasTotal)}</td><td>${p.diasAsistidos}</td>
+                    <td><div class="progress" style="height:20px;"><div class="progress-bar" style="width:${p.porcentaje}%">${p.porcentaje}%</div></div></td>
+                    <td>${validadoOp}</td><td>${validadoJefe}</td><td>${estadoFinal}</td><td>${btnAccion}</td>
+                </tr>`;
+            }).join('');
+        }
+    }
+
+    function descargarCertificado(dni) { window.open(`/sicabmvp/api/rrhh/certificado/${dni}`, '_blank'); }
+
+    async function validarRRHH(dni) {
+        const res = await fetch(`/sicabmvp/api/rrhh/validar-certificacion/${dni}`, { method: 'POST' });
+        const msg = await res.text();
+        alert(msg);
+        cargarPracticantes();
+    }
+</script>
+</body>
+</html>

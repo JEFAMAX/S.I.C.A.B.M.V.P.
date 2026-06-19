@@ -352,7 +352,7 @@ CREATE TABLE `usuarios` (
   `rol` enum('ADMIN','JEFE','OPERADOR','PRACTICANTE','RRHH') DEFAULT NULL,
   `password_temporal` varchar(255) DEFAULT NULL,
   `expiracion_temporal` datetime DEFAULT NULL,
-  `cambio_password_requerido` tinyint(1) DEFAULT '0',
+  `CAMBIO PASSWORD_requerido` tinyint(1) DEFAULT '0',
   `personalidad` varchar(255) DEFAULT NULL,
   `fecha_ultima_encuesta` date DEFAULT NULL,
   `area_id` bigint DEFAULT NULL,

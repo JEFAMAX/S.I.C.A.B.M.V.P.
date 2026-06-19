@@ -7,6 +7,13 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
+    <link rel="stylesheet" href="/sicabmvp/css/estilo.css">
+    <style>
+        .notification-bell { position: relative; cursor: pointer; font-size: 1.8rem; color: var(--primario); float: right; margin-top: -40px; }
+        .notification-bell .badge { position: absolute; top: -8px; right: -8px; background-color: red; color: white; border-radius: 50%; padding: 4px 7px; font-size: 0.7rem; }
+        .notification-dropdown { display: none; position: absolute; right: 0; background: white; min-width: 280px; box-shadow: var(--sombra); border-radius: var(--radio); z-index: 1000; padding: 10px; margin-top: 35px; }
+        .notification-dropdown.show { display: block; }
+    </style>
 </head>
 <body>
 <div class="container-fluid">
@@ -17,8 +24,16 @@
             <ul class="nav flex-column" id="menu"></ul>
         </nav>
         <main class="col-md-9 ms-sm-auto col-lg-10 px-4 py-4 animate-fade-in">
-            <h1>Bienvenido, <span id="nombreUsuario"></span></h1>
-            <div id="notificaciones"></div>
+            <!-- Cabecera con campanita -->
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h1>Bienvenido, <span id="nombreUsuario"></span></h1>
+                <div class="notification-bell" id="notifBell" onclick="toggleNotifications()">
+                    <i class="bi bi-bell-fill"></i>
+                    <span id="notifCount" class="badge" style="display: none;">0</span>
+                </div>
+            </div>
+            <div id="notificaciones" class="notification-dropdown"></div>
+
             <div id="panelCentral" class="mt-4"></div>
         </main>
     </div>
@@ -33,7 +48,7 @@
     </div>
 </div>
 
-<script src="/sistema/js/comun.js"></script>
+<script src="/sicabmvp/js/comun.js"></script>
 <script>
     if (window.usuarioActual) {
         document.getElementById('nombreUsuario').textContent = window.usuarioActual.nombre + ' ' + window.usuarioActual.apellido;
@@ -49,7 +64,7 @@
     async function cargarPanel() {
         const contenedor = document.getElementById('panelCentral');
         const hoy = new Date().toISOString().split('T')[0];
-        const url = `/sistema/api/dashboard/${hoy}`;
+        const url = `/sicabmvp/api/dashboard/${hoy}`;
         try {
             const res = await fetch(url);
             if (res.ok) {
@@ -69,16 +84,24 @@
         }
     }
 
+    function toggleNotifications() {
+        marcarNotificacionesVistas();
+        const dropdown = document.getElementById('notificaciones');
+        dropdown.classList.toggle('show');
+    }
+
     async function cargarNotificaciones() {
-        try {
-            const res = await fetch('/sistema/api/notificaciones');
-            if (res.ok) {
-                const data = await res.json();
-                if (data.notificaciones && data.notificaciones.length > 0) {
-                    document.getElementById('notificaciones').innerHTML = data.notificaciones.map(n => `<div class="alerta alerta-info">${n}</div>`).join('');
-                }
-            }
-        } catch(e) {}
+        const data = await obtenerNotificacionesFiltradas();
+        const notifDiv = document.getElementById('notificaciones');
+        const badge = document.getElementById('notifCount');
+        if (data.notificaciones && data.notificaciones.length > 0) {
+            notifDiv.innerHTML = data.notificaciones.map(n => `<div class="alerta alerta-info" style="margin-bottom:5px;">${n}</div>`).join('');
+            badge.style.display = 'inline-block';
+            badge.textContent = data.notificaciones.length;
+        } else {
+            notifDiv.innerHTML = '<div class="text-muted">Sin notificaciones</div>';
+            badge.style.display = 'none';
+        }
     }
 </script>
 </body>

@@ -6,7 +6,7 @@ document.getElementById('loginForm').addEventListener('submit', async function(e
     errorDiv.textContent = '';
 
     try {
-        const respuesta = await fetch('/sistema/api/login', {
+        const respuesta = await fetch('/sicabmvp/api/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ dni, password })
@@ -16,7 +16,7 @@ document.getElementById('loginForm').addEventListener('submit', async function(e
             const data = await respuesta.json();
 
             if (data.status === 'CAMBIO_REQUERIDO') {
-                window.location.href = '/sistema/paginas/publico/cambiar-password.html';
+                window.location.href = '/sicabmvp/paginas/publico/cambiar-password.html';
                 return;
             }
 
@@ -27,7 +27,7 @@ document.getElementById('loginForm').addEventListener('submit', async function(e
             else if (rol === 'OPERADOR') panelUrl = 'operador/panel.html';
             else if (rol === 'JEFE') panelUrl = 'jefe-oficina/panel.html';
             else if (rol === 'RRHH') panelUrl = 'rrhh/panel.html';
-            window.location.href = '/sistema/paginas/' + panelUrl;
+            window.location.href = '/sicabmvp/paginas/' + panelUrl;
         } else if (respuesta.status === 401) {
             errorDiv.textContent = 'Credenciales incorrectas';
         } else if (respuesta.status === 403) {

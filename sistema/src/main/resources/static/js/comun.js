@@ -3,7 +3,7 @@
     (function() {
         var link = document.createElement('link');
         link.rel = 'stylesheet';
-        link.href = '/sistema/css/estilo.css';
+        link.href = '/sicabmvp/css/estilo.css';
         var firstLink = document.querySelector('link');
         if (firstLink) {
             document.head.insertBefore(link, firstLink);
@@ -17,7 +17,7 @@
         const link = document.createElement('link');
         link.rel = 'icon';
         link.type = 'image/png';
-        link.href = '/sistema/img/logo.png';
+        link.href = '/sicabmvp/img/logo.png';
         document.head.appendChild(link);
     })();
 
@@ -27,12 +27,41 @@
             !window.location.pathname.includes('registro') &&
             !window.location.pathname.includes('recuperacion') &&
             !window.location.pathname.includes('cambiar-password')) {
-            window.location.href = '/sistema/paginas/publico/index.html';
+            window.location.href = '/sicabmvp/paginas/publico/index.html';
             return;
         }
         return;
     }
     window.usuarioActual = usuario;
+
+    // ── FUNCIONES DE NOTIFICACIONES ──
+    window.marcarNotificacionesVistas = function() {
+        const user = JSON.parse(localStorage.getItem('usuario'));
+        if (!user) return;
+        const key = 'notif_vistas_' + user.dni;
+        const hoy = new Date().toISOString().split('T')[0];
+        localStorage.setItem(key, hoy);
+    };
+
+    window.obtenerNotificacionesFiltradas = async function() {
+        const user = JSON.parse(localStorage.getItem('usuario'));
+        if (!user) return { notificaciones: [], pendientes: 0 };
+        const key = 'notif_vistas_' + user.dni;
+        const vista = localStorage.getItem(key);
+        const res = await fetch('/sicabmvp/api/notificaciones');
+        if (!res.ok) return { notificaciones: [], pendientes: 0 };
+        const data = await res.json();
+        if (!vista) return data;
+        const fechaVista = new Date(vista);
+        const ahora = new Date();
+        const diffDias = Math.floor((ahora - fechaVista) / (1000 * 60 * 60 * 24));
+        if (diffDias >= 2) {
+            localStorage.removeItem(key);
+            return data;
+        }
+        return { notificaciones: [], pendientes: 0 };
+    };
+    // ─────────────────────────────────
 
     function cargarSidebar(menuId, rol) {
         const menu = document.getElementById(menuId);
@@ -40,39 +69,42 @@
 
         const sidebarHeader = document.querySelector('.sidebar h5');
         if (sidebarHeader) {
-            sidebarHeader.innerHTML = `<img src="/sistema/img/logo.png" alt="Logo Muni" style="width:32px; height:auto; margin-right:8px;"> Asistencia`;
+            sidebarHeader.innerHTML = `<img src="/sicabmvp/img/logo.png" alt="Logo Muni" style="width:32px; height:auto; margin-right:8px;"> Asistencia`;
         }
 
-        const items = [{ texto: 'Inicio', icono: 'bi-house', url: `/sistema/paginas/${obtenerPanelUrl(rol)}` }];
+        const items = [{ texto: 'Inicio', icono: 'bi-house', url: `/sicabmvp/paginas/${obtenerPanelUrl(rol)}` }];
 
         if (rol === 'PRACTICANTE') {
-            items.push({ texto: 'Marcación', icono: 'bi-fingerprint', url: '/sistema/paginas/practicante/marcacion.html' });
-            items.push({ texto: 'Historial', icono: 'bi-clock-history', url: '/sistema/paginas/practicante/historial.html' });
-            items.push({ texto: 'Solicitudes', icono: 'bi-file-earmark-text', url: '/sistema/paginas/practicante/solicitudes.html' });
+            items.push({ texto: 'Marcación', icono: 'bi-fingerprint', url: '/sicabmvp/paginas/practicante/marcacion.html' });
+            items.push({ texto: 'Historial', icono: 'bi-clock-history', url: '/sicabmvp/paginas/practicante/historial.html' });
+            items.push({ texto: 'Solicitudes', icono: 'bi-file-earmark-text', url: '/sicabmvp/paginas/practicante/solicitudes.html' });
         } else if (rol === 'OPERADOR') {
-            items.push({ texto: 'Dashboard', icono: 'bi-speedometer2', url: '/sistema/paginas/operador/dashboard.html' });
-            items.push({ texto: 'Solicitudes', icono: 'bi-file-earmark-text', url: '/sistema/paginas/operador/solicitudes.html' });
-            items.push({ texto: 'Registrar Practicante', icono: 'bi-person-plus', url: '/sistema/paginas/operador/crear-practicante.html' });
-            items.push({ texto: 'Actualizar Datos Practicante', icono: 'bi-pencil-square', url: '/sistema/paginas/operador/actualizar-datos-practicante.html' });
-            items.push({ texto: 'Registro del Libro Físico', icono: 'bi-journal-text', url: '/sistema/paginas/operador/registro-libro.html' });
-            items.push({ texto: 'Registro por Justificación/Corrección', icono: 'bi-journal-check', url: '/sistema/paginas/operador/registro-justificacion.html' });
-            items.push({ texto: 'Reducción de Horas por Fallos', icono: 'bi-dash-circle', url: '/sistema/paginas/operador/reduccion-horas.html' });
+            items.push({ texto: 'Dashboard', icono: 'bi-speedometer2', url: '/sicabmvp/paginas/operador/dashboard.html' });
+            items.push({ texto: 'Solicitudes', icono: 'bi-file-earmark-text', url: '/sicabmvp/paginas/operador/solicitudes.html' });
+            items.push({ texto: 'Registrar Practicante', icono: 'bi-person-plus', url: '/sicabmvp/paginas/operador/crear-practicante.html' });
+            items.push({ texto: 'Actualizar Datos Practicante', icono: 'bi-pencil-square', url: '/sicabmvp/paginas/operador/actualizar-datos-practicante.html' });
+            items.push({ texto: 'Registro del Libro Físico', icono: 'bi-journal-text', url: '/sicabmvp/paginas/operador/registro-libro.html' });
+            items.push({ texto: 'Registro por Justificación/Corrección', icono: 'bi-journal-check', url: '/sicabmvp/paginas/operador/registro-justificacion.html' });
+            items.push({ texto: 'Asignar Horario Practicante', icono: 'bi-calendar3', url: '/sicabmvp/paginas/operador/asignar-horario.html' });
+            items.push({ texto: 'Reducción de Horas por Fallos', icono: 'bi-dash-circle', url: '/sicabmvp/paginas/operador/reduccion-horas.html' });
         } else if (rol === 'JEFE') {
-            items.push({ texto: 'Dashboard', icono: 'bi-speedometer2', url: '/sistema/paginas/jefe-oficina/dashboard.html' });
+            items.push({ texto: 'Dashboard', icono: 'bi-speedometer2', url: '/sicabmvp/paginas/jefe-oficina/dashboard.html' });
+            items.push({ texto: 'Validar Prácticas', icono: 'bi-check-circle', url: '/sicabmvp/paginas/jefe-oficina/validar-practicas.html' });
         } else if (rol === 'RRHH') {
-            items.push({ texto: 'Dashboard', icono: 'bi-speedometer2', url: '/sistema/paginas/rrhh/dashboard.html' });
-            items.push({ texto: 'Asignar Horario Practicante', icono: 'bi-calendar3', url: '/sistema/paginas/rrhh/asignar-horario.html' });
-            items.push({ texto: 'Auditoría', icono: 'bi-journal-check', url: '/sistema/paginas/rrhh/auditoria.html' });
+            items.push({ texto: 'Dashboard', icono: 'bi-speedometer2', url: '/sicabmvp/paginas/rrhh/dashboard.html' });
+            items.push({ texto: 'Asignar Horario Practicante', icono: 'bi-calendar3', url: '/sicabmvp/paginas/rrhh/asignar-horario.html' });
+            items.push({ texto: 'Auditoría', icono: 'bi-journal-check', url: '/sicabmvp/paginas/rrhh/auditoria.html' });
+            items.push({ texto: 'Certificados', icono: 'bi-award', url: '/sicabmvp/paginas/rrhh/certificados.html' });
         } else if (rol === 'ADMIN') {
-            items.push({ texto: 'Dashboard', icono: 'bi-speedometer2', url: '/sistema/paginas/admin/dashboard.html' });
-            items.push({ texto: 'Gestión Solicitudes', icono: 'bi-exclamation-triangle', url: '/sistema/paginas/admin/gestion-solicitudes.html' });
-            items.push({ texto: 'Auditoría', icono: 'bi-journal-check', url: '/sistema/paginas/admin/auditoria.html' });
-            items.push({ texto: 'Asignar Horario Practicante', icono: 'bi-calendar3', url: '/sistema/paginas/admin/asignar-horario.html' });
-            items.push({ texto: 'Crear Usuario', icono: 'bi-person-plus', url: '/sistema/paginas/admin/crear-usuario.html' });
-            items.push({ texto: 'Actualizar Datos Usuario', icono: 'bi-pencil-square', url: '/sistema/paginas/admin/actualizar-datos-usuario.html' });
+            items.push({ texto: 'Dashboard', icono: 'bi-speedometer2', url: '/sicabmvp/paginas/admin/dashboard.html' });
+            items.push({ texto: 'Gestión Solicitudes', icono: 'bi-exclamation-triangle', url: '/sicabmvp/paginas/admin/gestion-solicitudes.html' });
+            items.push({ texto: 'Auditoría', icono: 'bi-journal-check', url: '/sicabmvp/paginas/admin/auditoria.html' });
+            items.push({ texto: 'Asignar Horario Practicante', icono: 'bi-calendar3', url: '/sicabmvp/paginas/admin/asignar-horario.html' });
+            items.push({ texto: 'Crear Usuario', icono: 'bi-person-plus', url: '/sicabmvp/paginas/admin/crear-usuario.html' });
+            items.push({ texto: 'Actualizar Datos Usuario', icono: 'bi-pencil-square', url: '/sicabmvp/paginas/admin/actualizar-datos-usuario.html' });
         }
 
-        items.push({ texto: 'Encuesta', icono: 'bi-pencil-square', url: '/sistema/paginas/encuesta.html' });
+        items.push({ texto: 'Encuesta', icono: 'bi-pencil-square', url: '/sicabmvp/paginas/encuesta.html' });
         items.push({ texto: 'Cerrar Sesión', icono: 'bi-box-arrow-right', url: '#', onclick: 'cerrarSesionGlobal()' });
 
         let html = '';
@@ -97,6 +129,6 @@
     window.cargarSidebar = cargarSidebar;
     window.cerrarSesionGlobal = function() {
         localStorage.clear();
-        window.location.href = '/sistema/paginas/publico/index.html';
+        window.location.href = '/sicabmvp/paginas/publico/index.html';
     };
 })();

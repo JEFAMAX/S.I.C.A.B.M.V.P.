@@ -28,8 +28,28 @@
     <div id="resultado" class="mt-3"></div>
 </div>
 
-<script src="/sistema/js/comun.js"></script>
+<script src="/sicabmvp/js/comun.js"></script>
 <script>
+    // Verificar progreso antes de habilitar marcación
+    async function verificarProgreso() {
+        try {
+            const res = await fetch('/sicabmvp/api/mi-progreso');
+            if (res.ok) {
+                const data = await res.json();
+                const porcentaje = data.horasTotal > 0 ? Math.round((data.horasTrabajadas / data.horasTotal) * 100) : 0;
+                if (porcentaje >= 100) {
+                    document.getElementById('reloj').style.display = 'none';
+                    const btn = document.getElementById('btnMarcar');
+                    btn.disabled = true;
+                    btn.innerHTML = '<i class="bi bi-check-circle"></i> Prácticas completadas';
+                    document.getElementById('resultado').innerHTML =
+                        '<div class="alerta alerta-info">¡Usted ya ha completado su proceso de prácticas! Ya no es necesaria la marcación.</div>';
+                }
+            }
+        } catch(e) {}
+    }
+    verificarProgreso();
+
     function actualizarReloj() { document.getElementById('reloj').textContent = new Date().toLocaleTimeString(); }
     setInterval(actualizarReloj, 1000);
     actualizarReloj();
@@ -37,7 +57,7 @@
     document.getElementById('btnMarcar').addEventListener('click', async () => {
         const btn = document.getElementById('btnMarcar');
         btn.disabled = true;
-        const res = await fetch('/sistema/api/marcar', { method: 'POST' });
+        const res = await fetch('/sicabmvp/api/marcar', { method: 'POST' });
         const mensaje = await res.text();
         document.getElementById('resultado').innerHTML = res.ok ? `<div class="alerta alerta-exito">${mensaje}</div>` : `<div class="alerta alerta-error">${mensaje}</div>`;
         btn.disabled = false;

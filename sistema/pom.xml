@@ -90,7 +90,8 @@
 	</dependencies>
 
 	<build>
-		<finalName>sistema</finalName>   <!-- Para que el WAR se llame sistema.war -->
+		<!-- Para que el WAR se llame sicabmvp.war -->
+		<finalName>sicabmvp</finalName>
 		<plugins>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
@@ -102,7 +103,17 @@
 							<artifactId>lombok</artifactId>
 						</exclude>
 					</excludes>
+					<!-- 🔥 FORZAR la copia de recursos estáticos al WAR -->
+					<addResources>true</addResources>
 				</configuration>
+				<!-- EJECUCIÓN DE REPACKAGE (OBLIGATORIO) -->
+				<executions>
+					<execution>
+						<goals>
+							<goal>repackage</goal>
+						</goals>
+					</execution>
+				</executions>
 			</plugin>
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
@@ -139,14 +150,6 @@
 						</configuration>
 					</execution>
 				</executions>
-			</plugin>
-			<!-- Plugin WAR con nombre -->
-			<plugin>
-				<groupId>org.apache.maven.plugins</groupId>
-				<artifactId>maven-war-plugin</artifactId>
-				<configuration>
-					<warName>sistema</warName>
-				</configuration>
 			</plugin>
 		</plugins>
 	</build>

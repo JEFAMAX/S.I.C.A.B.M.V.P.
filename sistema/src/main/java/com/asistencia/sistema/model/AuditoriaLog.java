@@ -15,7 +15,7 @@ public class AuditoriaLog {
     private String usuarioDni;   // DNI del usuario que realizó la acción
 
     @Column(nullable = false)
-    private String accion;       // LOGIN, LOGOUT, CAMBIO_PASSWORD, SOLICITUD_APROBADA, etc.
+    private String accion;       // LOGIN, LOGOUT, CAMBIO PASSWORD, SOLICITUD APROBADA, etc.
 
     private String detalle;      // Texto extra (ej. "Solicitud #3 aprobada")
 

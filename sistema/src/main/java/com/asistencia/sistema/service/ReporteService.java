@@ -12,14 +12,14 @@ import com.itextpdf.layout.element.Paragraph;
 import com.itextpdf.layout.element.Table;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.apache.poi.ss.util.CellRangeAddress;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayOutputStream;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
@@ -39,20 +39,25 @@ public class ReporteService {
         return registroRepo.findByFecha(fecha.atStartOfDay(), fecha.plusDays(1).atStartOfDay());
     }
 
-    // Dashboard con totales del día
+    // Dashboard con totales del día (ahora incluye registros de libro como asistencias y justificados)
     public DashboardDiario obtenerDashboard(LocalDate fecha) {
         List<RegistroAsistencia> registros = obtenerRegistrosDelDia(fecha);
 
+        // Contar asistencias: usuarios con al menos una ENTRADA válida (incluye REGISTRO LIBRO)
         Set<String> dnisAsistencia = registros.stream()
                 .filter(r -> r.getTipo().equals("ENTRADA") &&
-                        ("A_TIEMPO".equals(r.getEstado()) || "TARDANZA".equals(r.getEstado())))
+                        ("A_TIEMPO".equals(r.getEstado()) || "TARDANZA".equals(r.getEstado())
+                                || "REGISTRO LIBRO".equals(r.getEstado())))
                 .map(r -> r.getUsuario().getDni())
                 .collect(Collectors.toSet());
         long asistencias = dnisAsistencia.size();
 
         long tardanzas   = registros.stream().filter(r -> "TARDANZA".equals(r.getEstado())).count();
         long faltas      = registros.stream().filter(r -> "FALTA".equals(r.getEstado())).count();
-        long justificados = registros.stream().filter(r -> "JUSTIFICADO".equals(r.getEstado())).count();
+        // Justificados: los que tienen estado JUSTIFICADO o REGISTRO LIBRO
+        long justificados = registros.stream()
+                .filter(r -> "JUSTIFICADO".equals(r.getEstado()) || "REGISTRO LIBRO".equals(r.getEstado()))
+                .count();
 
         return new DashboardDiario(fecha.toString(), asistencias, tardanzas, faltas, justificados);
     }
@@ -63,15 +68,70 @@ public class ReporteService {
         return generarExcelDesdeRegistros(registros, fecha);
     }
 
-    // Generar Excel personal (solo registros del usuario autenticado)
+    // Generar Excel personal (agrupado por fecha: entrada/salida en una misma fila)
     public byte[] generarExcelPorUsuario(LocalDate fecha, String dni) throws Exception {
         Usuario usuario = usuarioRepository.findByDni(dni)
                 .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
-        List<RegistroAsistencia> registros = asistenciaService.obtenerRegistrosDelDia(usuario, fecha);
-        return generarExcelDesdeRegistros(registros, fecha);
+        List<RegistroAsistencia> registros = asistenciaService.obtenerHistorial(usuario);
+
+        // Agrupar por fecha
+        Map<LocalDate, List<RegistroAsistencia>> grupos = new LinkedHashMap<>();
+        for (RegistroAsistencia r : registros) {
+            LocalDate f = r.getFechaHora().toLocalDate();
+            grupos.computeIfAbsent(f, k -> new ArrayList<>()).add(r);
+        }
+
+        Workbook workbook = new XSSFWorkbook();
+        Sheet sheet = workbook.createSheet("Historial " + usuario.getDni());
+
+        Row titleRow = sheet.createRow(0);
+        Cell titleCell = titleRow.createCell(0);
+        titleCell.setCellValue("Historial de Asistencia - " + usuario.getNombre() + " " + usuario.getApellido());
+        CellStyle titleStyle = workbook.createCellStyle();
+        Font titleFont = workbook.createFont();
+        titleFont.setBold(true);
+        titleFont.setFontHeightInPoints((short) 14);
+        titleStyle.setFont(titleFont);
+        titleCell.setCellStyle(titleStyle);
+        sheet.addMergedRegion(new CellRangeAddress(0, 0, 0, 3));
+
+        Row dniRow = sheet.createRow(1);
+        Cell dniCell = dniRow.createCell(0);
+        dniCell.setCellValue("DNI: " + usuario.getDni());
+        sheet.addMergedRegion(new CellRangeAddress(1, 1, 0, 3));
+        sheet.createRow(2);
+
+        Row header = sheet.createRow(3);
+        header.createCell(0).setCellValue("Fecha");
+        header.createCell(1).setCellValue("Hora Entrada / Hora Salida");
+        header.createCell(2).setCellValue("Estado");
+        header.createCell(3).setCellValue("Horas Trab.");
+
+        int rowNum = 4;
+        for (Map.Entry<LocalDate, List<RegistroAsistencia>> entry : grupos.entrySet()) {
+            List<RegistroAsistencia> regs = entry.getValue();
+            RegistroAsistencia entrada = regs.stream().filter(r -> "ENTRADA".equals(r.getTipo())).findFirst().orElse(null);
+            RegistroAsistencia salida = regs.stream().filter(r -> "SALIDA".equals(r.getTipo())).findFirst().orElse(null);
+
+            String horaEntrada = entrada != null ? entrada.getFechaHora().toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm")) : "-";
+            String horaSalida = salida != null ? salida.getFechaHora().toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm")) : "-";
+            String estado = entrada != null ? entrada.getEstado().replace("_", " ") : (salida != null ? salida.getEstado().replace("_", " ") : "-");
+            double horas = salida != null ? salida.getHorasTrabajadas() : 0;
+
+            Row row = sheet.createRow(rowNum++);
+            row.createCell(0).setCellValue(entry.getKey().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")));
+            row.createCell(1).setCellValue(horaEntrada + " / " + horaSalida);
+            row.createCell(2).setCellValue(estado);
+            row.createCell(3).setCellValue(Math.floor(horas));
+        }
+
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        workbook.write(bos);
+        workbook.close();
+        return bos.toByteArray();
     }
 
-    // Método auxiliar para Excel (ya existente)
+    // Método auxiliar para Excel general (sin datos personales en título)
     private byte[] generarExcelDesdeRegistros(List<RegistroAsistencia> registros, LocalDate fecha) throws Exception {
         Workbook workbook = new XSSFWorkbook();
         Sheet sheet = workbook.createSheet("Asistencia " + fecha);
@@ -114,12 +174,10 @@ public class ReporteService {
         PdfDocument pdf = new PdfDocument(writer);
         Document document = new Document(pdf);
 
-        // Título
         document.add(new Paragraph("Reporte de Asistencia - " + fecha.toString())
                 .setBold().setFontSize(16));
-        document.add(new Paragraph(" ")); // espacio
+        document.add(new Paragraph(" "));
 
-        // Tabla con los datos
         Table table = new Table(5);
         table.addCell("DNI");
         table.addCell("Nombre");

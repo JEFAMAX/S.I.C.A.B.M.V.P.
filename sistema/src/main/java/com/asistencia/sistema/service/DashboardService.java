@@ -7,11 +7,13 @@ import com.asistencia.sistema.repository.RegistroAsistenciaRepository;
 import com.asistencia.sistema.repository.UsuarioRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -34,14 +36,20 @@ public class DashboardService {
         List<RegistroAsistencia> registros = registroRepo.findByFecha(
                 fecha.atStartOfDay(), fecha.plusDays(1).atStartOfDay());
 
+        // Filtrar solo los registros de usuarios del área indicada
         List<RegistroAsistencia> deArea = registros.stream()
                 .filter(r -> r.getUsuario().getArea() != null
                         && areaNombre.equals(r.getUsuario().getArea().getNombre()))
                 .collect(Collectors.toList());
 
-        long asistencias = deArea.stream()
-                .filter(r -> "A_TIEMPO".equals(r.getEstado()) || "TARDANZA".equals(r.getEstado()))
-                .count();
+        // Contar usuarios únicos que tengan una ENTRADA válida (A_TIEMPO o TARDANZA)
+        Set<String> dnisAsistencia = deArea.stream()
+                .filter(r -> r.getTipo().equals("ENTRADA") &&
+                        ("A_TIEMPO".equals(r.getEstado()) || "TARDANZA".equals(r.getEstado())))
+                .map(r -> r.getUsuario().getDni())
+                .collect(Collectors.toSet());
+        long asistencias = dnisAsistencia.size();
+
         long tardanzas = deArea.stream().filter(r -> "TARDANZA".equals(r.getEstado())).count();
         long faltas = deArea.stream().filter(r -> "FALTA".equals(r.getEstado())).count();
         long justificados = deArea.stream().filter(r -> "JUSTIFICADO".equals(r.getEstado())).count();

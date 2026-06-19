@@ -11,22 +11,18 @@ public class EmailService {
     @Autowired
     private JavaMailSender mailSender;
 
-    /**
-     * Envía un correo electrónico simple.
-     * @param destinatario Dirección de correo del destinatario.
-     * @param asunto       Asunto del mensaje.
-     * @param mensaje      Cuerpo del mensaje.
-     */
     public void enviarCorreo(String destinatario, String asunto, String mensaje) {
         try {
             SimpleMailMessage email = new SimpleMailMessage();
-            email.setTo(destinatario);          // Quién lo recibe
-            email.setSubject(asunto);           // Título del correo
-            email.setText(mensaje);             // Contenido
-            mailSender.send(email);             // ¡Lo envía!
+            email.setFrom("munilavictoriachiclayo@zohomail.com"); // ← Debe coincidir con spring.mail.username
+            email.setTo(destinatario);
+            email.setSubject(asunto);
+            email.setText(mensaje);
+            mailSender.send(email);
+            System.out.println("✅ CORREO ENVIADO EXITOSAMENTE a: " + destinatario);
         } catch (Exception e) {
-            // Si falla, lo mostramos en consola pero no interrumpe el flujo del sistema
-            System.err.println("Error al enviar correo a " + destinatario + ": " + e.getMessage());
+            System.err.println("❌ ERROR AL ENVIAR CORREO a " + destinatario + ": " + e.getMessage());
+            e.printStackTrace();
         }
     }
 }

@@ -18,6 +18,7 @@ public class Usuario {
     private Long id;
 
     private LocalDate fechaUltimoCambioArea;
+
     @ManyToOne
     @JoinColumn(name = "area_id")
     private Area area;
@@ -47,4 +48,12 @@ public class Usuario {
 
     // Encuesta de personalidad
     private String personalidad;
+
+    // Certificación de prácticas
+    private boolean certificadoAprobado = false;
+    private LocalDate fechaCertificacion;
+
+    // Validaciones operador y jefe
+    private boolean validadoOperador = false;
+    private boolean validadoJefe = false;
 }

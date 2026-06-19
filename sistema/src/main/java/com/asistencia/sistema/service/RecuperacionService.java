@@ -1,5 +1,6 @@
 package com.asistencia.sistema.service;
 
+import com.asistencia.sistema.model.Rol;
 import com.asistencia.sistema.model.SolicitudRecuperacion;
 import com.asistencia.sistema.model.Usuario;
 import com.asistencia.sistema.repository.SolicitudRecuperacionRepository;
@@ -12,7 +13,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Random;
 
-
 @Service
 public class RecuperacionService {
 
@@ -24,6 +24,7 @@ public class RecuperacionService {
 
     @Autowired
     private EmailService emailService;
+
     @Autowired
     private BCryptPasswordEncoder passwordEncoder;
 
@@ -31,6 +32,35 @@ public class RecuperacionService {
         Optional<Usuario> userOpt = usuarioRepository.findByDni(dni);
         if (userOpt.isEmpty()) throw new RuntimeException("El DNI no está registrado.");
 
+        Usuario usuario = userOpt.get();
+
+        // ─── NUEVO: SI ES ADMINISTRADOR, SE AUTO‑APRUEBA Y SE ENVÍA EL CÓDIGO POR CORREO ───
+        if (usuario.getRol() == Rol.ADMIN) {
+            // Generar contraseña temporal de 6 dígitos
+            String temporal = String.format("%06d", new Random().nextInt(1000000));
+            String hashTemporal = passwordEncoder.encode(temporal);
+
+            usuario.setPasswordTemporal(hashTemporal);
+            usuario.setExpiracionTemporal(LocalDateTime.now().plusMinutes(20));
+            usuario.setCambioPasswordRequerido(true);
+            usuario.setBloqueado(false);
+            usuario.setIntentosFallidos(0);
+            usuarioRepository.save(usuario);
+
+            // Enviar el código temporal al correo del administrador
+            if (usuario.getCorreo() != null && !usuario.getCorreo().isEmpty()) {
+                emailService.enviarCorreo(
+                        usuario.getCorreo(),
+                        "Recuperación de Contraseña – Municipalidad de La Victoria",
+                        "Código de verificación (válido por 20 minutos): " + temporal
+                );
+            } else {
+                throw new RuntimeException("El administrador no tiene un correo electrónico registrado. Contacte al soporte técnico.");
+            }
+            return; // No se crea solicitud pendiente, el código ya fue enviado
+        }
+
+        // Para el resto de roles, el flujo sigue igual: se crea una solicitud pendiente
         Optional<SolicitudRecuperacion> ultima = solicitudRepository
                 .findTopByDniAndFechaCreacionAfterOrderByFechaCreacionDesc(dni, LocalDateTime.now().minusMinutes(5));
         if (ultima.isPresent()) throw new RuntimeException("Ya ha enviado una solicitud recientemente. Espere 5 minutos.");
@@ -67,11 +97,12 @@ public class RecuperacionService {
         solicitud.setEstado("APROBADA");
         solicitud.setPasswordTemporalPlano(temporal); // Guardar plano para mostrarlo
         solicitudRepository.save(solicitud);
+
         // Enviar correo de notificación al usuario
         if (usuario.getCorreo() != null && !usuario.getCorreo().isEmpty()) {
             emailService.enviarCorreo(
                     usuario.getCorreo(),
-                    "Recuperación de Contraseña - Municipalidad de La Victoria",
+                    "Recuperación de Contraseña – Municipalidad de La Victoria",
                     "Su solicitud ha sido APROBADA.\n\nContraseña temporal: " + temporal +
                             "\n\nEsta contraseña expira en 20 minutos. Debe cambiarla al iniciar sesión."
             );
@@ -84,6 +115,7 @@ public class RecuperacionService {
                 .orElseThrow(() -> new RuntimeException("Solicitud no encontrada."));
         solicitud.setEstado("RECHAZADA");
         solicitudRepository.save(solicitud);
+
         // Enviar correo de notificación al usuario
         Optional<Usuario> userOpt = usuarioRepository.findByDni(solicitud.getDni());
         if (userOpt.isPresent()) {
@@ -91,7 +123,7 @@ public class RecuperacionService {
             if (usuario.getCorreo() != null && !usuario.getCorreo().isEmpty()) {
                 emailService.enviarCorreo(
                         usuario.getCorreo(),
-                        "Recuperación de Contraseña - Municipalidad de La Victoria",
+                        "Recuperación de Contraseña – Municipalidad de La Victoria",
                         "Su solicitud ha sido RECHAZADA.\n\nPor favor, contacte al administrador para más información."
                 );
             }

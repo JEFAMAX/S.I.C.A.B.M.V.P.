@@ -7,6 +7,73 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
+    <link rel="stylesheet" href="/sicabmvp/css/estilo.css">
+    <style>
+        :root {
+            --primary: #2563EB;
+            --success: #22C55E;
+            --warning: #F59E0B;
+            --purple: #8B5CF6;
+            --info: #06B6D4;
+            --bg: #F8FAFC;
+            --card: #FFFFFF;
+            --border: #E2E8F0;
+            --text: #0F172A;
+            --text-secondary: #64748B;
+        }
+        .audit-container { max-width: 1400px; margin: 0 auto; }
+        .metric-card {
+            background: var(--card);
+            border-radius: 16px;
+            padding: 24px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+            border: 1px solid var(--border);
+            transition: all 0.2s;
+        }
+        .metric-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.08); transform: translateY(-2px); }
+        .metric-icon {
+            width: 48px; height: 48px; border-radius: 12px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.5rem;
+        }
+        .badge-action {
+            padding: 5px 12px; border-radius: 999px;
+            font-size: 0.8rem; font-weight: 600;
+            white-space: nowrap;
+        }
+        .badge-login { background: #DCFCE7; color: #166534; }
+        .badge-rrhh { background: #EDE9FE; color: #5B21B6; }
+        .badge-operador { background: #FFF7ED; color: #9A3412; }
+        .badge-aprobar { background: #DBEAFE; color: #1E40AF; }
+        .badge-actualizar { background: #E0F2FE; color: #0369A1; }
+        .badge-default { background: #F1F5F9; color: #475569; }
+        .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 8px; }
+        .dot-login { background: #22C55E; }
+        .dot-rrhh { background: #8B5CF6; }
+        .dot-operador { background: #F97316; }
+        .dot-aprobar { background: #3B82F6; }
+        .dot-actualizar { background: #06B6D4; }
+        .search-box {
+            border: 1px solid var(--border); border-radius: 12px;
+            padding: 10px 16px; width: 220px; transition: all 0.2s;
+        }
+        .search-box:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,0.1); outline: none; }
+        .audit-table { border-radius: 16px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
+        .audit-table thead th {
+            background: #F8FAFC; color: var(--text-secondary);
+            font-weight: 600; font-size: 0.85rem; padding: 14px 16px;
+            border-bottom: 2px solid var(--border);
+            position: sticky; top: 0; z-index: 10;
+        }
+        .audit-table tbody td { padding: 14px 16px; border-bottom: 1px solid #F1F5F9; vertical-align: middle; }
+        .audit-table tbody tr:hover { background: #F8FAFC; }
+        .pagination-btn {
+            width: 36px; height: 36px; border-radius: 8px; border: 1px solid var(--border);
+            background: white; font-weight: 500; cursor: pointer; transition: all 0.15s;
+        }
+        .pagination-btn.active { background: var(--primary); color: white; border-color: var(--primary); }
+        .pagination-btn:hover:not(.active) { background: #F1F5F9; }
+    </style>
 </head>
 <body>
 <div class="container-fluid">
@@ -16,48 +83,149 @@
             <hr>
             <ul class="nav flex-column" id="menu"></ul>
         </nav>
-        <main class="col-md-9 ms-sm-auto col-lg-10 px-4 py-4">
-            <h2><i class="bi bi-journal-check me-2"></i>Auditoría</h2>
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <input type="date" id="fechaAud" class="form-control w-auto" onchange="cargarLogs()">
+        <main class="col-md-9 ms-sm-auto col-lg-10 px-4 py-4 audit-container">
+            <!-- Encabezado -->
+            <div class="d-flex align-items-center mb-4">
+                <div class="metric-icon bg-primary bg-opacity-10 text-primary me-3">
+                    <i class="bi bi-shield-check"></i>
+                </div>
                 <div>
-                    <button class="btn btn-sm btn-outline me-2" onclick="window.print()"><i class="bi bi-printer"></i> Imprimir</button>
-                    <button class="btn btn-sm btn-outline" onclick="exportarExcel()"><i class="bi bi-file-earmark-spreadsheet"></i> Exportar Excel</button>
+                    <h2 class="mb-1">Auditoría</h2>
+                    <p class="text-muted mb-0">Consulta y seguimiento de actividades del sistema</p>
                 </div>
             </div>
-            <table class="table">
-                <thead><tr><th>Fecha/Hora</th><th>DNI</th><th>Acción</th><th>Descripción</th></tr></thead>
-                <tbody id="tablaAud"></tbody>
-            </table>
+
+            <!-- Tarjetas de métricas -->
+            <div class="row g-3 mb-4" id="metricas"></div>
+
+            <!-- Filtros -->
+            <div class="d-flex flex-wrap align-items-center gap-3 mb-4">
+                <div class="position-relative">
+                    <i class="bi bi-calendar3 position-absolute top-50 start-0 translate-middle-y ms-3 text-muted"></i>
+                    <input type="date" id="fechaAud" class="form-control ps-5" style="border-radius:12px; border:1px solid var(--border);" onchange="cargarLogs()">
+                </div>
+                <div class="position-relative">
+                    <i class="bi bi-search position-absolute top-50 start-0 translate-middle-y ms-3 text-muted"></i>
+                    <input type="text" id="dniAud" class="search-box ps-5" placeholder="Buscar por DNI..." oninput="cargarLogs()">
+                </div>
+                <div class="ms-auto d-flex gap-2">
+                    <button class="btn btn-outline-secondary" onclick="window.print()" style="border-radius:12px;">
+                        <i class="bi bi-printer me-1"></i> Imprimir
+                    </button>
+                    <button class="btn btn-primary" onclick="exportarExcel()" style="border-radius:12px; background:var(--primary); border:none;">
+                        <i class="bi bi-file-earmark-spreadsheet me-1"></i> Exportar Excel
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tabla -->
+            <div class="table-responsive audit-table bg-white">
+                <table class="table table-borderless mb-0">
+                    <thead>
+                    <tr><th>Fecha / Hora</th><th>DNI</th><th>Acción</th><th>Descripción</th></tr>
+                    </thead>
+                    <tbody id="tablaAud"></tbody>
+                </table>
+            </div>
+
+            <!-- Paginación -->
+            <div class="d-flex justify-content-between align-items-center mt-3" id="paginacionContainer">
+                <span class="text-muted" id="infoRegistros"></span>
+                <div class="d-flex gap-1" id="paginacion"></div>
+            </div>
         </main>
     </div>
 </div>
 
-<script src="/sistema/js/comun.js"></script>
+<script src="/sicabmvp/js/comun.js"></script>
 <script>
     cargarSidebar('menu', window.usuarioActual.rol);
     document.getElementById('fechaAud').valueAsDate = new Date();
+
+    let todosLogs = [];
+    let paginaActual = 0;
+    const REG_POR_PAGINA = 12;
+
     cargarLogs();
 
     async function cargarLogs() {
         const fecha = document.getElementById('fechaAud').value;
-        const res = await fetch(`/sistema/api/admin/auditoria/${fecha}`);
+        const dni = document.getElementById('dniAud').value.trim();
+        let url = `/sicabmvp/api/admin/auditoria/${fecha}`;
+        if (dni) url = `/sicabmvp/api/admin/auditoria/usuario/${dni}`;
+
+        const res = await fetch(url);
         if (res.ok) {
-            const data = await res.json();
-            document.getElementById('tablaAud').innerHTML = data.map(l =>
-                `<tr>
-                    <td>${new Date(l.fechaHora).toLocaleString()}</td>
-                    <td>${l.usuarioDni || 'Sistema'}</td>
-                    <td>${l.accion}</td>
-                    <td>${l.detalle || ''}</td>
-                </tr>`
-            ).join('');
+            todosLogs = await res.json();
+            paginaActual = 0;
+            cargarMetricas();
+            renderizarTabla();
         }
     }
 
+    function cargarMetricas() {
+        const total = todosLogs.length;
+        const logins = todosLogs.filter(l => l.accion === 'LOGIN').length;
+        const validaciones = todosLogs.filter(l => l.accion.includes('VALIDACION')).length;
+        const aprobaciones = todosLogs.filter(l => l.accion.includes('APROBAR')).length;
+
+        document.getElementById('metricas').innerHTML = `
+            <div class="col-md-3"><div class="metric-card"><div class="d-flex justify-content-between align-items-start"><div><p class="text-muted small mb-1">Total registros</p><h3 class="mb-0">${total}</h3></div><div class="metric-icon bg-primary bg-opacity-10 text-primary"><i class="bi bi-activity"></i></div></div></div></div>
+            <div class="col-md-3"><div class="metric-card"><div class="d-flex justify-content-between align-items-start"><div><p class="text-muted small mb-1">Logins</p><h3 class="mb-0">${logins}</h3></div><div class="metric-icon bg-success bg-opacity-10 text-success"><i class="bi bi-box-arrow-in-right"></i></div></div></div></div>
+            <div class="col-md-3"><div class="metric-card"><div class="d-flex justify-content-between align-items-start"><div><p class="text-muted small mb-1">Validaciones</p><h3 class="mb-0">${validaciones}</h3></div><div class="metric-icon bg-purple bg-opacity-10 text-purple" style="background:#EDE9FE; color:#8B5CF6;"><i class="bi bi-check-circle"></i></div></div></div></div>
+            <div class="col-md-3"><div class="metric-card"><div class="d-flex justify-content-between align-items-start"><div><p class="text-muted small mb-1">Aprobaciones</p><h3 class="mb-0">${aprobaciones}</h3></div><div class="metric-icon bg-info bg-opacity-10 text-info"><i class="bi bi-award"></i></div></div></div></div>`;
+    }
+
+    function getBadgeClass(accion) {
+        if (accion === 'LOGIN') return 'badge-login';
+        if (accion.includes('VALIDACION RRHH')) return 'badge-rrhh';
+        if (accion.includes('VALIDACION OPERADOR')) return 'badge-operador';
+        if (accion.includes('APROBAR')) return 'badge-aprobar';
+        if (accion.includes('ACTUALIZACION')) return 'badge-actualizar';
+        return 'badge-default';
+    }
+
+    function getDotClass(accion) {
+        if (accion === 'LOGIN') return 'dot-login';
+        if (accion.includes('VALIDACION RRHH')) return 'dot-rrhh';
+        if (accion.includes('VALIDACION OPERADOR')) return 'dot-operador';
+        if (accion.includes('APROBAR')) return 'dot-aprobar';
+        if (accion.includes('ACTUALIZACION')) return 'dot-actualizar';
+        return '';
+    }
+
+    function renderizarTabla() {
+        const inicio = paginaActual * REG_POR_PAGINA;
+        const fin = Math.min(inicio + REG_POR_PAGINA, todosLogs.length);
+        const pagina = todosLogs.slice(inicio, fin);
+
+        document.getElementById('tablaAud').innerHTML = pagina.map(l => `
+            <tr>
+                <td><span class="status-dot ${getDotClass(l.accion)}"></span>${new Date(l.fechaHora).toLocaleString()}</td>
+                <td>${l.usuarioDni || 'Sistema'}</td>
+                <td><span class="badge-action ${getBadgeClass(l.accion)}">${l.accion.replace(/_/g, ' ')}</span></td>
+                <td>${l.detalle ? l.detalle.replace(/_/g, ' ') : ''}</td>
+            </tr>
+        `).join('');
+
+        document.getElementById('infoRegistros').textContent =
+            `Mostrando ${inicio+1}–${fin} de ${todosLogs.length} registros`;
+
+        const totalPaginas = Math.ceil(todosLogs.length / REG_POR_PAGINA);
+        let pagHtml = '';
+        if (paginaActual > 0) pagHtml += `<button class="pagination-btn" onclick="irPagina(${paginaActual-1})"><i class="bi bi-chevron-left"></i></button>`;
+        for (let i = 0; i < totalPaginas; i++) {
+            pagHtml += `<button class="pagination-btn ${i === paginaActual ? 'active' : ''}" onclick="irPagina(${i})">${i+1}</button>`;
+        }
+        if (paginaActual < totalPaginas - 1) pagHtml += `<button class="pagination-btn" onclick="irPagina(${paginaActual+1})"><i class="bi bi-chevron-right"></i></button>`;
+        document.getElementById('paginacion').innerHTML = pagHtml;
+    }
+
+    function irPagina(p) { paginaActual = p; renderizarTabla(); }
+
     function exportarExcel() {
         const fecha = document.getElementById('fechaAud').value;
-        window.open(`/sistema/api/admin/auditoria/excel/${fecha}`, '_blank');
+        window.open(`/sicabmvp/api/admin/auditoria/excel/${fecha}`, '_blank');
     }
 </script>
 </body>

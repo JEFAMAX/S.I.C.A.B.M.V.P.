@@ -2,21 +2,74 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Historial de Asistencia</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
+    <link rel="stylesheet" href="/sicabmvp/css/estilo.css">
     <style>
         @media print {
-            body * { visibility: hidden; }
-            .table, .table * { visibility: visible; }
-            .table { position: absolute; top: 0; left: 0; width: 100%; }
+            body > *:not(.print-wrapper) { display: none !important; }
+            .print-wrapper {
+                display: block !important;
+                position: absolute;
+                top: 0;
+                left: 0;
+                width: 100%;
+                font-family: 'Inter', 'Segoe UI', sans-serif;
+                color: #000;
+            }
+            .no-print { display: none !important; }
+            .print-header {
+                display: flex !important;
+                align-items: center;
+                margin-bottom: 25px;
+                border-bottom: 2px solid #0a1d56;
+                padding-bottom: 15px;
+            }
+            .print-header img { width: 70px; margin-right: 20px; }
+            .print-header h4 { font-size: 18pt; margin: 0; color: #0a1d56; }
+            .print-header p { font-size: 12pt; margin: 5px 0 0 0; color: #333; }
+            .print-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 10pt; }
+            .print-table th { background-color: #0a1d56; color: white; padding: 10px 8px; text-align: left; font-weight: 600; }
+            .print-table td { padding: 8px; border-bottom: 1px solid #ccc; }
+            .print-table tr:nth-child(even) td { background-color: #f9f9f9; }
+            .print-footer { margin-top: 30px; font-size: 9pt; color: #666; text-align: right; border-top: 1px solid #ccc; padding-top: 8px; }
+            @page { margin: 1.5cm; }
         }
+        .print-wrapper { display: none; }
+        .print-header { display: none; }
     </style>
 </head>
 <body>
-<div class="container-fluid">
+<!-- Zona visible solo en impresión -->
+<div class="print-wrapper">
+    <div class="print-header">
+        <img src="/sicabmvp/img/logo.png" alt="Logo Municipalidad">
+        <div>
+            <h4>Municipalidad Distrital de La Victoria</h4>
+            <p>Historial de Asistencia de Prácticas</p>
+            <p id="nombreImpresion" style="font-weight:600;"></p>
+        </div>
+    </div>
+    <table class="print-table">
+        <thead>
+        <tr>
+            <th>Fecha</th>
+            <th>Hora Entrada / Hora Salida</th>
+            <th>Estado</th>
+            <th>Horas Trab.</th>
+        </tr>
+        </thead>
+        <tbody id="tablaHistorialImpresion"></tbody>
+    </table>
+    <div class="print-footer">
+        Documento generado el <span id="fechaImpresion"></span> — Sistema de Asistencia de Prácticas
+    </div>
+</div>
+
+<!-- Zona visible en pantalla -->
+<div class="container-fluid no-print">
     <div class="row">
         <nav class="col-md-3 col-lg-2 sidebar d-md-block">
             <h5><i class="bi bi-building"></i> Asistencia</h5>
@@ -24,16 +77,27 @@
             <ul class="nav flex-column" id="menu"></ul>
         </nav>
         <main class="col-md-9 ms-sm-auto col-lg-10 px-4 py-4">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h2><i class="bi bi-clock-history me-2"></i>Mi Historial</h2>
+            <div class="d-flex align-items-center mb-4">
+                <img src="/sicabmvp/img/logo.png" alt="Logo Municipalidad" style="width:60px; margin-right:15px;">
                 <div>
-                    <button class="btn btn-sm btn-outline me-2" onclick="exportarExcel()"><i class="bi bi-file-earmark-spreadsheet"></i> Exportar Excel</button>
-                    <button class="btn btn-sm btn-outline" onclick="window.print()"><i class="bi bi-printer"></i> Imprimir</button>
+                    <h4 class="mb-0">Historial de Asistencia</h4>
+                    <p class="text-muted mb-0" id="nombreUsuarioPantalla"></p>
                 </div>
+            </div>
+            <div class="d-flex justify-content-end mb-3">
+                <button class="btn btn-sm btn-outline me-2" onclick="exportarExcel()"><i class="bi bi-file-earmark-spreadsheet"></i> Exportar Excel</button>
+                <button class="btn btn-sm btn-outline" onclick="window.print()"><i class="bi bi-printer"></i> Imprimir</button>
             </div>
             <div class="table-responsive">
                 <table class="table">
-                    <thead><tr><th>Fecha/Hora</th><th>Tipo</th><th>Estado</th><th>Horas Trabajadas</th></tr></thead>
+                    <thead>
+                    <tr>
+                        <th>Fecha</th>
+                        <th>Hora Entrada / Hora Salida</th>
+                        <th>Estado</th>
+                        <th>Horas Trab.</th>
+                    </tr>
+                    </thead>
                     <tbody id="tablaHistorial"></tbody>
                 </table>
             </div>
@@ -41,18 +105,51 @@
     </div>
 </div>
 
-<script src="/sistema/js/comun.js"></script>
+<script src="/sicabmvp/js/comun.js"></script>
 <script>
     cargarSidebar('menu', window.usuarioActual.rol);
-    fetch('/sistema/api/historial').then(res => res.json()).then(data => {
-        document.getElementById('tablaHistorial').innerHTML = data.map(r =>
-            `<tr><td>${new Date(r.fechaHora).toLocaleString()}</td><td>${r.tipo}</td><td>${r.estado}</td><td>${r.horasTrabajadas}</td></tr>`
-        ).join('');
+    const nombreCompleto = window.usuarioActual ? window.usuarioActual.nombre + ' ' + window.usuarioActual.apellido : '';
+    document.getElementById('nombreUsuarioPantalla').textContent = nombreCompleto;
+    document.getElementById('nombreImpresion').textContent = nombreCompleto;
+
+    const ahora = new Date();
+    document.getElementById('fechaImpresion').textContent = ahora.toLocaleDateString('es-PE', {
+        year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit'
+    });
+
+    function formatEstado(estado) { return estado ? estado.replace(/_/g, ' ') : ''; }
+
+    fetch('/sicabmvp/api/historial').then(res => res.json()).then(data => {
+        // Agrupar registros por fecha
+        const grupos = {};
+        data.forEach(r => {
+            const fecha = new Date(r.fechaHora).toLocaleDateString('es-PE');
+            if (!grupos[fecha]) grupos[fecha] = {};
+            grupos[fecha][r.tipo] = r;
+        });
+
+        const filas = Object.entries(grupos).map(([fecha, registros]) => {
+            const entrada = registros['ENTRADA'];
+            const salida = registros['SALIDA'];
+            const horaEntrada = entrada ? new Date(entrada.fechaHora).toLocaleTimeString() : '-';
+            const horaSalida = salida ? new Date(salida.fechaHora).toLocaleTimeString() : '-';
+            const estado = entrada ? formatEstado(entrada.estado) : (salida ? formatEstado(salida.estado) : '-');
+            const horas = salida ? Math.floor(salida.horasTrabajadas) : (entrada ? Math.floor(entrada.horasTrabajadas) : 0);
+            return `<tr>
+                <td>${fecha}</td>
+                <td>${horaEntrada} / ${horaSalida}</td>
+                <td>${estado}</td>
+                <td>${horas}</td>
+            </tr>`;
+        }).join('');
+
+        document.getElementById('tablaHistorial').innerHTML = filas;
+        document.getElementById('tablaHistorialImpresion').innerHTML = filas;
     });
 
     function exportarExcel() {
         const fecha = new Date().toISOString().split('T')[0];
-        window.open(`/sistema/api/reportes/excel/${fecha}`, '_blank');
+        window.open(`/sicabmvp/api/reportes/excel/${fecha}`, '_blank');
     }
 </script>
 </body>

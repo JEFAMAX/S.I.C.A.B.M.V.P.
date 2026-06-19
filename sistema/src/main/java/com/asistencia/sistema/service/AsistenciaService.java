@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class AsistenciaService {
@@ -19,6 +20,7 @@ public class AsistenciaService {
     @Autowired private HorarioUsuarioRepository horarioRepo;
     @Autowired private HorarioEspecialRepository horarioEspecialRepository;
     @Autowired private SolicitudService solicitudService;
+    @Autowired private HorarioSemanalRepository horarioSemanalRepository;
 
     private static final LocalTime HORA_ENTRADA_DEFAULT = LocalTime.of(8, 0);
     private static final LocalTime HORA_SALIDA_DEFAULT = LocalTime.of(14, 0);
@@ -28,6 +30,12 @@ public class AsistenciaService {
     public RegistroAsistencia marcar(Usuario usuario) {
         LocalDateTime ahora = LocalDateTime.now();
         LocalDate hoy = ahora.toLocalDate();
+
+        // Bloquear sábados y domingos
+        java.time.DayOfWeek diaSemana = ahora.getDayOfWeek();
+        if (diaSemana == java.time.DayOfWeek.SATURDAY || diaSemana == java.time.DayOfWeek.SUNDAY) {
+            throw new RuntimeException("No se permite marcar asistencia en sábados ni domingos.");
+        }
 
         // Feriado
         if (feriadoRepository.findByFecha(hoy).isPresent()) {
@@ -83,18 +91,35 @@ public class AsistenciaService {
         else if (!haySalida) tipo = "SALIDA";
         else throw new RuntimeException("Ya ha completado su jornada el día de hoy.");
 
-        // Horario de referencia
-        HorarioUsuario horario = horarioRepo.findByUsuario(usuario).orElse(null);
+        // Horario de referencia (se prioriza horario semanal del día)
+        String nombreDia = ahora.getDayOfWeek().getDisplayName(java.time.format.TextStyle.FULL, new java.util.Locale("es", "PE")).toUpperCase();
+        List<HorarioSemanal> horariosSemana = horarioSemanalRepository.findByUsuarioId(usuario.getId());
+        Optional<HorarioSemanal> horarioHoy = horariosSemana.stream()
+                .filter(h -> h.getDia().equals(nombreDia))
+                .findFirst();
+
         LocalTime horaEntradaRef, horaSalidaRef;
-        if (horarioEspecial != null && horarioEspecial.getHoraEntrada() != null && horarioEspecial.getHoraSalida() != null) {
-            horaEntradaRef = horarioEspecial.getHoraEntrada();
-            horaSalidaRef  = horarioEspecial.getHoraSalida();
-        } else if (horario != null) {
-            horaEntradaRef = horario.getHoraEntrada();
-            horaSalidaRef  = horario.getHoraSalida();
+        int horasMaximas;
+
+        if (horarioHoy.isPresent()) {
+            HorarioSemanal hs = horarioHoy.get();
+            if (!hs.isAsiste()) {
+                throw new RuntimeException("Hoy no tiene programada asistencia según su horario semanal.");
+            }
+            horaEntradaRef = hs.getHoraEntrada();
+            horaSalidaRef = hs.getHoraSalida();
+            horasMaximas = hs.getHorasMaximas();
         } else {
-            horaEntradaRef = HORA_ENTRADA_DEFAULT;
-            horaSalidaRef  = HORA_SALIDA_DEFAULT;
+            HorarioUsuario horario = horarioRepo.findByUsuario(usuario).orElse(null);
+            if (horario != null) {
+                horaEntradaRef = horario.getHoraEntrada();
+                horaSalidaRef = horario.getHoraSalida();
+                horasMaximas = horario.getHorasMaximas();
+            } else {
+                horaEntradaRef = HORA_ENTRADA_DEFAULT;
+                horaSalidaRef = HORA_SALIDA_DEFAULT;
+                horasMaximas = 6;
+            }
         }
 
         String estado = "A_TIEMPO";
@@ -128,7 +153,7 @@ public class AsistenciaService {
                 }
                 long minutos = Duration.between(inicioReal, finReal).toMinutes();
                 double horas = minutos / 60.0;
-                horasCalculadas = Math.min(horas, horario != null ? horario.getHorasMaximas() : 6);
+                horasCalculadas = Math.min(horas, horasMaximas);
             }
         }
 

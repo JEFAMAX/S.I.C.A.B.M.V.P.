@@ -1,14 +1,12 @@
 package com.asistencia.sistema.service;
 
-import com.asistencia.sistema.model.Solicitud;
-import com.asistencia.sistema.model.SolicitudRecuperacion;
-import com.asistencia.sistema.model.Usuario;
-import com.asistencia.sistema.repository.SolicitudRepository;
-import com.asistencia.sistema.repository.SolicitudRecuperacionRepository;
+import com.asistencia.sistema.model.*;
+import com.asistencia.sistema.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 public class NotificacionService {
@@ -18,6 +16,15 @@ public class NotificacionService {
 
     @Autowired
     private SolicitudRecuperacionRepository recuperacionRepository;
+
+    @Autowired
+    private HorarioUsuarioRepository horarioUsuarioRepository;
+
+    @Autowired
+    private RegistroAsistenciaRepository registroRepo;
+
+    @Autowired
+    private UsuarioRepository usuarioRepository;
 
     public Map<String, Object> obtenerNotificaciones(Usuario usuario) {
         Map<String, Object> resultado = new LinkedHashMap<>();
@@ -36,6 +43,26 @@ public class NotificacionService {
             }
         }
 
+        // JEFE: notificación si un practicante de su área llegó al 100%
+        if ("JEFE".equals(rol)) {
+            Usuario jefe = usuarioRepository.findByDni(usuario.getDni()).orElse(null);
+            if (jefe != null && jefe.getArea() != null) {
+                List<Usuario> practicantes = usuarioRepository.findByRol(Rol.PRACTICANTE)
+                        .stream()
+                        .filter(p -> p.getArea() != null && p.getArea().equals(jefe.getArea()))
+                        .collect(Collectors.toList());
+                for (Usuario p : practicantes) {
+                    HorarioUsuario horario = horarioUsuarioRepository.findByUsuario(p).orElse(null);
+                    double totalHoras = (horario != null && horario.getHorasContrato() != null) ? horario.getHorasContrato() : 360;
+                    Double acumuladas = registroRepo.sumHorasTrabajadas(p.getDni());
+                    if (acumuladas != null && acumuladas >= totalHoras && !p.isCertificadoAprobado()) {
+                        mensajes.add("El practicante " + p.getApellido() + " " + p.getNombre() + " ha culminado sus prácticas. Por favor validar.");
+                        conteoPendientes++;
+                    }
+                }
+            }
+        }
+
         // PRACTICANTE y OPERADOR: última solicitud de corrección resuelta
         if ("PRACTICANTE".equals(rol) || "OPERADOR".equals(rol)) {
             List<Solicitud> historial = solicitudRepository.findByUsuarioOrderByFechaCreacionDesc(usuario);
@@ -49,7 +76,7 @@ public class NotificacionService {
             }
         }
 
-        // Verificar el estado de la última solicitud de recuperación de contraseña
+        // Última solicitud de recuperación de contraseña para cualquier rol
         Optional<SolicitudRecuperacion> ultimaRec = recuperacionRepository
                 .findTopByDniOrderByFechaCreacionDesc(usuario.getDni());
         if (ultimaRec.isPresent()) {

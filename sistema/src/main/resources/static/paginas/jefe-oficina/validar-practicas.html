@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Validación de Prácticas</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
+    <link rel="stylesheet" href="/sicabmvp/css/estilo.css">
+    <style>
+        .custom-modal-overlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center;
+            z-index: 2000; animation: fadeIn 0.3s;
+        }
+        .custom-modal {
+            background: white; border-radius: 20px; padding: 30px;
+            text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            max-width: 450px; width: 90%;
+        }
+    </style>
+</head>
+<body>
+<div class="container-fluid">
+    <div class="row">
+        <nav class="col-md-3 col-lg-2 sidebar d-md-block">
+            <h5><i class="bi bi-building"></i> Asistencia</h5>
+            <hr>
+            <ul class="nav flex-column" id="menu"></ul>
+        </nav>
+        <main class="col-md-9 ms-sm-auto col-lg-10 px-4 py-4">
+            <h2><i class="bi bi-check-circle me-2"></i>Validación de Prácticas</h2>
+
+            <!-- Buscador por DNI -->
+            <div class="input-group mb-3 w-50">
+                <input type="text" class="form-control" id="dniBusqueda" placeholder="Buscar por DNI..." oninput="filtrarTabla()">
+                <span class="input-group-text"><i class="bi bi-search"></i></span>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table">
+                    <thead><tr><th>Apellidos</th><th>Nombres</th><th>DNI</th><th>Área</th><th>Horas cumplidas</th><th>%</th><th>Validación</th></tr></thead>
+                    <tbody id="tablaPracticantes"></tbody>
+                </table>
+            </div>
+        </main>
+    </div>
+</div>
+
+<div id="modalConfirmacion" class="custom-modal-overlay" style="display:none;">
+    <div class="custom-modal animate-fade-in">
+        <i class="bi bi-question-circle-fill text-warning" style="font-size:3rem;"></i>
+        <h5>¿Está seguro de aprobar la certificación?</h5>
+        <p class="text-muted">Esta acción quedará registrada en auditoría.</p>
+        <div class="mt-3">
+            <button class="btn btn-success" id="btnConfirmarSi">Sí, aprobar</button>
+            <button class="btn btn-outline-danger" id="btnConfirmarNo">Cancelar</button>
+        </div>
+    </div>
+</div>
+
+<script src="/sicabmvp/js/comun.js"></script>
+<script>
+    cargarSidebar('menu', window.usuarioActual.rol);
+    let todosPracticantes = [];
+    let dniSeleccionado = null;
+    cargarPracticantes();
+
+    async function cargarPracticantes() {
+        const res = await fetch('/sicabmvp/api/jefe/practicantes-area');
+        if (res.ok) {
+            todosPracticantes = await res.json();
+            renderizarTabla(todosPracticantes);
+        }
+    }
+
+    function filtrarTabla() {
+        const filtro = document.getElementById('dniBusqueda').value.trim().toLowerCase();
+        const filtrados = filtro ? todosPracticantes.filter(p => p.dni.includes(filtro)) : todosPracticantes;
+        renderizarTabla(filtrados);
+    }
+
+    function renderizarTabla(data) {
+        const tbody = document.getElementById('tablaPracticantes');
+        tbody.innerHTML = data.map(p => {
+            const btnDisabled = p.porcentaje < 100 || p.certificadoAprobado;
+            const btnClass = btnDisabled ? 'btn btn-sm btn-secondary disabled' : 'btn btn-sm btn-success';
+            const btnText = p.certificadoAprobado ? '✔️ Aprobado' : 'Aprobar';
+            return `<tr>
+                <td>${p.apellidos}</td><td>${p.nombres}</td><td>${p.dni}</td>
+                <td>${p.area}</td><td>${Math.floor(p.horasCumplidas)} h</td><td>${p.porcentaje}%</td>
+                <td><button class="${btnClass}" onclick="mostrarConfirmacion('${p.dni}')" ${btnDisabled ? 'disabled' : ''}>${btnText}</button></td>
+            </tr>`;
+        }).join('');
+    }
+
+    function mostrarConfirmacion(dni) {
+        dniSeleccionado = dni;
+        document.getElementById('modalConfirmacion').style.display = 'flex';
+    }
+
+    document.getElementById('btnConfirmarSi').addEventListener('click', async () => {
+        document.getElementById('modalConfirmacion').style.display = 'none';
+        if (!dniSeleccionado) return;
+        const res = await fetch(`/sicabmvp/api/jefe/aprobar-certificacion/${dniSeleccionado}`, { method: 'POST' });
+        const msg = await res.text();
+        alert(msg);
+        cargarPracticantes();
+    });
+
+    document.getElementById('btnConfirmarNo').addEventListener('click', () => {
+        document.getElementById('modalConfirmacion').style.display = 'none';
+        dniSeleccionado = null;
+    });
+</script>
+</body>
+</html>

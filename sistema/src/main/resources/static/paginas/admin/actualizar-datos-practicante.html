@@ -60,14 +60,14 @@
     </div>
 </div>
 
-<script src="/sistema/js/comun.js"></script>
+<script src="/sicabmvp/js/comun.js"></script>
 <script>
     cargarSidebar('menu', window.usuarioActual.rol);
     let dniActual = null;
 
     async function cargarAreas() {
         try {
-            const res = await fetch('/sistema/api/areas');
+            const res = await fetch('/sicabmvp/api/areas');
             if (res.ok) {
                 const areas = await res.json();
                 const select = document.getElementById('areaId');
@@ -82,19 +82,19 @@
         const dni = document.getElementById('dniBusqueda').value.trim();
         if (!dni) return;
         try {
-            const res = await fetch(`/sistema/api/practicante/datos/${dni}`);
-            if (res.ok) {
-                const data = await res.json();
-                document.getElementById('nombre').value = data.nombre || '';
-                document.getElementById('apellido').value = data.apellido || '';
-                document.getElementById('correo').value = data.correo || '';
-                document.getElementById('horasContrato').value = data.horasContrato || 360;
-                document.getElementById('areaId').value = data.areaId || '';
-                document.getElementById('formularioEdicion').style.display = 'block';
-                dniActual = dni;
-            } else {
-                alert('Practicante no encontrado.');
+            const res = await fetch(`/sicabmvp/api/practicante/datos/${dni}`);
+            const data = await res.json();
+            if (!res.ok) {
+                alert(data.error || 'Error al buscar');
+                return;
             }
+            document.getElementById('nombre').value = data.nombre || '';
+            document.getElementById('apellido').value = data.apellido || '';
+            document.getElementById('correo').value = data.correo || '';
+            document.getElementById('horasContrato').value = data.horasContrato || 360;
+            document.getElementById('areaId').value = data.areaId || '';
+            document.getElementById('formularioEdicion').style.display = 'block';
+            dniActual = dni;
         } catch(e) {
             alert('Error de conexión');
         }
@@ -111,7 +111,7 @@
             areaId: document.getElementById('areaId').value || null,
             horasContrato: document.getElementById('horasContrato').value
         };
-        const res = await fetch('/sistema/api/actualizar-practicante', {
+        const res = await fetch('/sicabmvp/api/actualizar-practicante', {
             method: 'PUT',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify(body)
