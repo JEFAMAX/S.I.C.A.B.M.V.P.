@@ -9,7 +9,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.util.HashSet;
-import java.util.Optional;
+import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -43,8 +43,9 @@ public class UsuarioService {
         if (dni == null || (dni.length() != 8 && dni.length() != 11)) {
             throw new RuntimeException("El documento debe tener 8 dígitos (DNI) o 11 dígitos (Carnet de Extranjería).");
         }
-        if (usuarioRepository.findByDni(dni).isPresent()) {
-            throw new RuntimeException("El DNI ya está registrado.");
+        // Verificar si ya existe un practicante con ese DNI
+        if (usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).isPresent()) {
+            throw new RuntimeException("El DNI ya está registrado como Practicante.");
         }
         validarPasswordSegura(request.getPassword());
         if (!request.getPassword().equals(request.getConfirmarPassword())) {
@@ -92,45 +93,53 @@ public class UsuarioService {
         }
     }
 
-    // Login con soporte para contraseña temporal y normal
+    // Login con soporte para contraseña temporal, normal y múltiples roles por DNI
     public LoginResult login(String dni, String password) {
-        Optional<Usuario> optionalUser = usuarioRepository.findByDni(dni);
-        if (optionalUser.isEmpty()) {
+        List<Usuario> usuarios = usuarioRepository.findByDni(dni);
+        if (usuarios.isEmpty()) {
             return LoginResult.userNotFound();
         }
 
-        Usuario user = optionalUser.get();
-
-        if (user.isBloqueado()) {
-            return LoginResult.blocked();
-        }
-
-        // 1. Verificar si la contraseña ingresada coincide con la temporal vigente
-        if (recuperacionService.validarPasswordTemporal(user, password)) {
-            user.setIntentosFallidos(0);
-            usuarioRepository.save(user);
-            return LoginResult.success(user);
-        }
-
-        // 2. Verificar contraseña normal
-        if (!passwordEncoder.matches(password, user.getPassword())) {
-            user.setIntentosFallidos(user.getIntentosFallidos() + 1);
-            if (user.getIntentosFallidos() >= 3) {
-                user.setBloqueado(true);
+        // Intentar login con cada usuario que coincida en DNI
+        for (Usuario user : usuarios) {
+            if (user.isBloqueado()) {
+                continue; // probar con otro rol
             }
-            usuarioRepository.save(user);
-            return LoginResult.invalidCredentials();
+
+            // 1. Verificar si la contraseña ingresada coincide con la temporal vigente
+            if (recuperacionService.validarPasswordTemporal(user, password)) {
+                user.setIntentosFallidos(0);
+                usuarioRepository.save(user);
+                return LoginResult.success(user);
+            }
+
+            // 2. Verificar contraseña normal
+            if (passwordEncoder.matches(password, user.getPassword())) {
+                user.setIntentosFallidos(0);
+                usuarioRepository.save(user);
+                return LoginResult.success(user);
+            }
         }
 
-        // Éxito
-        user.setIntentosFallidos(0);
-        usuarioRepository.save(user);
-        return LoginResult.success(user);
+        // Si ningún usuario coincidió, aumentar intentos fallidos al primero no bloqueado
+        for (Usuario user : usuarios) {
+            if (!user.isBloqueado()) {
+                user.setIntentosFallidos(user.getIntentosFallidos() + 1);
+                if (user.getIntentosFallidos() >= 3) {
+                    user.setBloqueado(true);
+                }
+                usuarioRepository.save(user);
+                break;
+            }
+        }
+        return LoginResult.invalidCredentials();
     }
 
-    // Método auxiliar para obtener usuario por DNI
+    // Método auxiliar para obtener usuario por DNI (devuelve el primero si hay varios)
+    // Recomendado: usar findByDniAndRol cuando se conozca el rol esperado
     public Usuario obtenerPorDni(String dni) {
-        return usuarioRepository.findByDni(dni).orElse(null);
+        List<Usuario> usuarios = usuarioRepository.findByDni(dni);
+        return usuarios.isEmpty() ? null : usuarios.get(0);
     }
 
     // Actualizar contraseña (para cambio obligatorio)

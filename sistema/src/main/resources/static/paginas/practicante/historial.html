@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/sicabmvp/css/estilo.css">
     <style>
         @media print {
+            body * { visibility: visible !important; } /* ← SOLUCIÓN IMPRESIÓN */
             body > *:not(.print-wrapper) { display: none !important; }
             .print-wrapper {
                 display: block !important;
@@ -119,8 +120,7 @@
 
     function formatEstado(estado) { return estado ? estado.replace(/_/g, ' ') : ''; }
 
-    fetch('/sicabmvp/api/historial').then(res => res.json()).then(data => {
-        // Agrupar registros por fecha
+    function renderizarFilas(data) {
         const grupos = {};
         data.forEach(r => {
             const fecha = new Date(r.fechaHora).toLocaleDateString('es-PE');
@@ -142,9 +142,22 @@
                 <td>${horas}</td>
             </tr>`;
         }).join('');
+        return filas;
+    }
 
+    fetch('/sicabmvp/api/historial').then(res => res.json()).then(data => {
+        const filas = renderizarFilas(data);
         document.getElementById('tablaHistorial').innerHTML = filas;
         document.getElementById('tablaHistorialImpresion').innerHTML = filas;
+    });
+
+    // Asegurar que la vista de impresión tenga los datos más recientes
+    window.addEventListener('beforeprint', () => {
+        const tablaPantalla = document.getElementById('tablaHistorial');
+        const tablaImpresion = document.getElementById('tablaHistorialImpresion');
+        if (tablaPantalla && tablaImpresion) {
+            tablaImpresion.innerHTML = tablaPantalla.innerHTML;
+        }
     });
 
     function exportarExcel() {

@@ -35,43 +35,95 @@
 
     async function cargarPracticantes() {
         const res = await fetch('/sicabmvp/api/rrhh/progreso-practicantes');
-        if (res.ok) {
-            const data = await res.json();
-            const tbody = document.getElementById('tablaPracticantes');
-            tbody.innerHTML = data.map(p => {
-                const validadoOp = p.validadoOperador ? '✔️' : '⏳';
-                const validadoJefe = p.validadoJefe ? '✔️' : '⏳';
-                const todasValidaciones = p.porcentaje >= 100 && p.validadoJefe && p.validadoOperador;
-                const certificadoGenerado = p.certificadoAprobado;
-                let estadoFinal = '';
-                let btnAccion = '';
-                if (certificadoGenerado) {
-                    estadoFinal = '<span class="badge bg-success">Aprobado</span>';
-                    btnAccion = `<button class="btn btn-sm btn-success" onclick="descargarCertificado('${p.dni}')"><i class="bi bi-download"></i> Certificado</button>`;
-                } else if (todasValidaciones) {
-                    estadoFinal = '<span class="badge bg-warning text-dark">Listo para validar</span>';
-                    btnAccion = `<button class="btn btn-sm btn-primary" onclick="validarRRHH('${p.dni}')"><i class="bi bi-check-circle"></i> Validar</button>`;
-                } else {
-                    estadoFinal = '<span class="badge bg-secondary">Pendiente</span>';
-                    btnAccion = '<button class="btn btn-sm btn-secondary" disabled>Esperar validaciones</button>';
-                }
-                return `<tr>
-                    <td>${p.dni}</td><td>${p.nombreCompleto}</td><td>${p.area}</td>
-                    <td>${Math.floor(p.horasAcumuladas)} / ${Math.floor(p.horasTotal)}</td><td>${p.diasAsistidos}</td>
-                    <td><div class="progress" style="height:20px;"><div class="progress-bar" style="width:${p.porcentaje}%">${p.porcentaje}%</div></div></td>
-                    <td>${validadoOp}</td><td>${validadoJefe}</td><td>${estadoFinal}</td><td>${btnAccion}</td>
-                </tr>`;
-            }).join('');
-        }
+        if (!res.ok) return;
+        const data = await res.json();
+
+        const emisionesMap = {};
+        const promises = data.map(async p => {
+            const resp = await fetch(`/sicabmvp/api/rrhh/contar-emisiones/${p.dni}`);
+            if (resp.ok) {
+                const json = await resp.json();
+                emisionesMap[p.dni] = json.count || 0;
+            } else {
+                emisionesMap[p.dni] = 0;
+            }
+        });
+        await Promise.all(promises);
+
+        const tbody = document.getElementById('tablaPracticantes');
+        tbody.innerHTML = data.map(p => {
+            const validadoOp = p.validadoOperador ? '✔️' : '⏳';
+            const validadoJefe = p.validadoJefe ? '✔️' : '⏳';
+            const todasValidaciones = p.porcentaje >= 100 && p.validadoJefe && p.validadoOperador;
+            const certificadoAprobado = p.certificadoAprobado;
+            const emisiones = emisionesMap[p.dni] || 0;
+            const limiteAlcanzado = emisiones >= 50;
+
+            let estadoFinal = '';
+            let btnAccion = '';
+
+            if (certificadoAprobado && !limiteAlcanzado) {
+                estadoFinal = `<span class="badge bg-success">Aprobado</span> <small>(${emisiones} emisiones)</small>`;
+                btnAccion = `<button class="btn btn-sm btn-primary" onclick="emitirCertificado('${p.dni}')"><i class="bi bi-envelope-check"></i> Emitir y Enviar</button>`;
+            } else if (certificadoAprobado && limiteAlcanzado) {
+                estadoFinal = '<span class="badge bg-warning text-dark">Límite de emisiones</span>';
+                btnAccion = '<button class="btn btn-sm btn-secondary" disabled>Límite alcanzado</button>';
+            } else if (todasValidaciones) {
+                estadoFinal = '<span class="badge bg-info text-dark">Listo para emitir</span>';
+                btnAccion = `<button class="btn btn-sm btn-success" onclick="emitirCertificado('${p.dni}')"><i class="bi bi-check-circle"></i> Validar y Emitir</button>`;
+            } else {
+                estadoFinal = '<span class="badge bg-secondary">Pendiente</span>';
+                btnAccion = '<button class="btn btn-sm btn-secondary" disabled>Esperar validaciones</button>';
+            }
+
+            return `<tr>
+                <td>${p.dni}</td><td>${p.nombreCompleto}</td><td>${p.area}</td>
+                <td>${Math.floor(p.horasAcumuladas)} / ${Math.floor(p.horasTotal)}</td><td>${p.diasAsistidos}</td>
+                <td><div class="progress" style="height:20px;"><div class="progress-bar" style="width:${p.porcentaje}%">${p.porcentaje}%</div></div></td>
+                <td>${validadoOp}</td><td>${validadoJefe}</td><td>${estadoFinal}</td><td>${btnAccion}</td>
+            </tr>`;
+        }).join('');
     }
 
-    function descargarCertificado(dni) { window.open(`/sicabmvp/api/rrhh/certificado/${dni}`, '_blank'); }
+    function emitirCertificado(dni) {
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay';
+        overlay.innerHTML = `
+            <div class="modal-card">
+                <i class="bi bi-patch-check-fill text-success" style="font-size:3rem;"></i>
+                <h5 class="mt-3">Confirmar emisión</h5>
+                <p>¿Está seguro de emitir y enviar el certificado para el practicante <strong>${dni}</strong>?</p>
+                <div class="d-flex justify-content-center gap-2 mt-4">
+                    <button class="btn btn-success" id="btnSi">Sí, emitir</button>
+                    <button class="btn btn-outline-danger" id="btnNo">Cancelar</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(overlay);
 
-    async function validarRRHH(dni) {
-        const res = await fetch(`/sicabmvp/api/rrhh/validar-certificacion/${dni}`, { method: 'POST' });
-        const msg = await res.text();
-        alert(msg);
-        cargarPracticantes();
+        document.getElementById('btnSi').addEventListener('click', async () => {
+            document.body.removeChild(overlay);
+            const btn = event.target;
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Procesando...';
+            try {
+                const res = await fetch(`/sicabmvp/api/rrhh/emitir-certificado/${dni}`, { method: 'POST' });
+                const data = await res.json();
+                if (res.ok) {
+                    mostrarToast(data.mensaje || 'Certificado emitido correctamente.', 'Éxito');
+                } else {
+                    mostrarToast('Error: ' + (data.mensaje || data.error || 'Ocurrió un error inesperado.'), 'Error');
+                }
+            } catch (e) {
+                mostrarToast('Error de conexión.', 'Error');
+            } finally {
+                cargarPracticantes();
+            }
+        });
+
+        document.getElementById('btnNo').addEventListener('click', () => {
+            document.body.removeChild(overlay);
+        });
     }
 </script>
 </body>

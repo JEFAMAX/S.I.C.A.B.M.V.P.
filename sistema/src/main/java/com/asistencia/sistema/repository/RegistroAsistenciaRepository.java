@@ -36,6 +36,12 @@ public interface RegistroAsistenciaRepository extends JpaRepository<RegistroAsis
     @Query("SELECT COALESCE(SUM(r.horasTrabajadas), 0.0) FROM RegistroAsistencia r WHERE r.usuario.dni = :dni")
     Double sumHorasTrabajadas(@Param("dni") String dni);
 
+    @Query("SELECT MIN(r.fechaHora) FROM RegistroAsistencia r WHERE r.usuario.dni = :dni")
+    Optional<LocalDateTime> findPrimeraAsistencia(@Param("dni") String dni);
+
+    @Query("SELECT MAX(r.fechaHora) FROM RegistroAsistencia r WHERE r.usuario.dni = :dni")
+    Optional<LocalDateTime> findUltimaAsistencia(@Param("dni") String dni);
+
     // NUEVO: Obtener el último registro de un usuario
     Optional<RegistroAsistencia> findFirstByUsuarioOrderByFechaHoraDesc(Usuario usuario);
 }

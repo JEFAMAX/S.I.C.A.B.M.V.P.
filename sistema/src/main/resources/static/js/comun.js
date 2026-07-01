@@ -63,6 +63,46 @@
     };
     // ─────────────────────────────────
 
+    // Función auxiliar para mostrar/ocultar carrera y universidad según el rol
+    window.toggleCarreraUniversidad = function(rolSelectId) {
+        const rolSelect = document.getElementById(rolSelectId || 'rol');
+        const carreraField = document.getElementById('carrera')?.parentElement;
+        const universidadField = document.getElementById('universidad')?.parentElement;
+        if (!rolSelect) return;
+        const esPracticante = rolSelect.value === 'PRACTICANTE';
+        if (carreraField) carreraField.style.display = esPracticante ? 'block' : 'none';
+        if (universidadField) universidadField.style.display = esPracticante ? 'block' : 'none';
+    };
+
+    // ── FUNCIONES DE MODALES Y TOASTS (FORMALES, SIN IP) ──
+    window.mostrarToast = function(mensaje, titulo = 'Información') {
+        const toast = document.createElement('div');
+        toast.className = 'toast-muni';
+        toast.innerHTML = `
+            <span class="toast-icon"><i class="bi bi-info-circle"></i></span>
+            <div class="toast-content">
+                <div class="toast-title">${titulo}</div>
+                <div class="toast-message">${mensaje}</div>
+            </div>
+            <button class="toast-close" onclick="this.parentElement.remove()">&times;</button>
+        `;
+        document.body.appendChild(toast);
+        setTimeout(() => toast.remove(), 5000);
+    };
+
+    window.mostrarModal = function(titulo, mensaje) {
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay';
+        overlay.innerHTML = `
+            <div class="modal-card">
+                <h3>${titulo}</h3>
+                <p>${mensaje}</p>
+                <button class="btn" onclick="this.closest('.modal-overlay').remove()">Cerrar</button>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+    };
+
     function cargarSidebar(menuId, rol) {
         const menu = document.getElementById(menuId);
         if (!menu) return;
@@ -95,6 +135,8 @@
             items.push({ texto: 'Asignar Horario Practicante', icono: 'bi-calendar3', url: '/sicabmvp/paginas/rrhh/asignar-horario.html' });
             items.push({ texto: 'Auditoría', icono: 'bi-journal-check', url: '/sicabmvp/paginas/rrhh/auditoria.html' });
             items.push({ texto: 'Certificados', icono: 'bi-award', url: '/sicabmvp/paginas/rrhh/certificados.html' });
+            items.push({ texto: 'Crear Usuario', icono: 'bi-person-plus', url: '/sicabmvp/paginas/rrhh/crear-usuario.html' });
+            items.push({ texto: 'Actualizar Datos Usuario', icono: 'bi-pencil-square', url: '/sicabmvp/paginas/rrhh/actualizar-datos-usuario.html' });
         } else if (rol === 'ADMIN') {
             items.push({ texto: 'Dashboard', icono: 'bi-speedometer2', url: '/sicabmvp/paginas/admin/dashboard.html' });
             items.push({ texto: 'Gestión Solicitudes', icono: 'bi-exclamation-triangle', url: '/sicabmvp/paginas/admin/gestion-solicitudes.html' });

@@ -118,7 +118,7 @@
             const res = await fetch(`/sicabmvp/api/practicante/datos/${dni}`);
             const data = await res.json();
             if (!res.ok) {
-                alert(data.error || 'Error al buscar');
+                mostrarToast(data.error || 'Error al buscar', 'Error');
                 return;
             }
             practicanteDni = dni;
@@ -126,7 +126,7 @@
             document.getElementById('tablaHorario').style.display = 'block';
             await cargarHorarioExistente(dni);
         } catch(e) {
-            alert('Error de conexión');
+            mostrarToast('Error de conexión', 'Error');
         }
     }
 
@@ -179,16 +179,28 @@
             const horas = parseInt(document.getElementById(`horas_${i}`).value) || 0;
 
             if (asiste) {
-                if (!entrada || !salida) { alert(`Complete las horas para el día ${dia}`); return; }
-                if (entrada < "08:00") { alert(`La hora de entrada del ${dia} no puede ser menor a las 08:00 AM.`); return; }
-                if (salida > "14:00") { alert(`La hora de salida del ${dia} no puede ser mayor a las 14:00 PM.`); return; }
+                if (!entrada || !salida) {
+                    mostrarToast(`Complete las horas para el día ${dia}`, 'Error');
+                    return;
+                }
+                if (entrada < "08:00") {
+                    mostrarToast(`La hora de entrada del ${dia} no puede ser menor a las 08:00 AM.`, 'Error');
+                    return;
+                }
+                if (salida > "14:00") {
+                    mostrarToast(`La hora de salida del ${dia} no puede ser mayor a las 14:00 PM.`, 'Error');
+                    return;
+                }
             }
 
             horarios.push({ dia, asiste, horaEntrada: asiste ? entrada : null, horaSalida: asiste ? salida : null });
             totalSemanal += horas;
         }
 
-        if (totalSemanal > 30) { alert("La suma semanal no puede superar las 30 horas. Actual: " + totalSemanal); return; }
+        if (totalSemanal > 30) {
+            mostrarToast("La suma semanal no puede superar las 30 horas. Actual: " + totalSemanal, 'Error');
+            return;
+        }
 
         const body = { dni: practicanteDni, horarios };
         const res = await fetch('/sicabmvp/api/horario-semanal', {

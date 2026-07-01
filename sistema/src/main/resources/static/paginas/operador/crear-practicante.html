@@ -65,6 +65,15 @@
                             <label class="form-label">Fecha de Nacimiento</label>
                             <input type="date" class="form-control" id="fechaNacimiento">
                         </div>
+                        <!-- NUEVOS CAMPOS OBLIGATORIOS PARA PRACTICANTE -->
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Carrera</label>
+                            <input type="text" class="form-control" id="carrera" required>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Universidad</label>
+                            <input type="text" class="form-control" id="universidad" required>
+                        </div>
                     </div>
                     <button type="submit" class="btn btn-acento">Registrar</button>
                 </form>
@@ -124,7 +133,9 @@
             nombre: document.getElementById('nombre').value.trim(),
             apellido: document.getElementById('apellido').value.trim(),
             password: document.getElementById('password').value.trim(),
-            areaId: areaId
+            areaId: areaId,
+            carrera: document.getElementById('carrera').value.trim(),
+            universidad: document.getElementById('universidad').value.trim()
         };
         for (const [campo, valor] of Object.entries(campos)) {
             if (!valor) {
@@ -140,7 +151,9 @@
             apellido: campos.apellido,
             password: campos.password,
             fechaNacimiento: document.getElementById('fechaNacimiento').value || null,
-            area: areaId ? { id: parseInt(areaId) } : null
+            area: areaId ? { id: parseInt(areaId) } : null,
+            carrera: campos.carrera,
+            universidad: campos.universidad
         };
         try {
             const res = await fetch('/sicabmvp/api/crear-practicante', {

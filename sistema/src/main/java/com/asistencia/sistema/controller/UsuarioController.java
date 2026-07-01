@@ -58,10 +58,19 @@ public class UsuarioController {
     @Autowired private HorarioSemanalRepository horarioSemanalRepository;
     @Autowired private EntityManager entityManager;
 
-    // ========== CREAR USUARIO (solo admin) ==========
+    // NUEVAS INYECCIONES PARA CERTIFICADOS
+    @Autowired private CertificadoService certificadoService;
+    @Autowired private CertificadosEmitidosRepository certificadosEmitidosRepository;
+    @Autowired private EmailService emailService;
+
+    // ========== CREAR USUARIO (admin y rrhh) ==========
     @PostMapping("/crear")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN','RRHH')")
     public ResponseEntity<?> crearUsuario(@RequestBody Usuario usuario) {
+        if (usuarioRepository.findByDniAndRol(usuario.getDni(), usuario.getRol()).isPresent()) {
+            return ResponseEntity.badRequest()
+                    .body("El DNI " + usuario.getDni() + " ya está registrado con el rol " + usuario.getRol() + ".");
+        }
         try {
             Usuario nuevo = usuarioService.guardar(usuario);
             return ResponseEntity.ok(nuevo);
@@ -74,9 +83,9 @@ public class UsuarioController {
     @PostMapping("/crear-practicante")
     @PreAuthorize("hasAnyRole('ADMIN','RRHH','OPERADOR','JEFE')")
     public ResponseEntity<?> crearPracticante(@RequestBody Usuario usuario) {
-        if (usuarioRepository.findByDni(usuario.getDni()).isPresent()) {
+        if (usuarioRepository.findByDniAndRol(usuario.getDni(), Rol.PRACTICANTE).isPresent()) {
             return ResponseEntity.badRequest()
-                    .body("El DNI " + usuario.getDni() + " ya está registrado. Si necesita modificar datos, use 'Actualizar Datos Practicante'.");
+                    .body("El DNI " + usuario.getDni() + " ya está registrado como Practicante. Si necesita modificar datos, use 'Actualizar Datos Practicante'.");
         }
         usuario.setRol(Rol.PRACTICANTE);
         Usuario nuevo = usuarioService.guardar(usuario);
@@ -181,8 +190,8 @@ public class UsuarioController {
             return ResponseEntity.badRequest().body("No se pueden registrar asistencias de fechas futuras.");
         }
 
-        Usuario practicante = usuarioRepository.findByDni(dniPracticante).orElse(null);
-        if (practicante == null || practicante.getRol() != Rol.PRACTICANTE) {
+        Usuario practicante = usuarioRepository.findByDniAndRol(dniPracticante, Rol.PRACTICANTE).orElse(null);
+        if (practicante == null) {
             return ResponseEntity.badRequest().body("El DNI no pertenece a un practicante.");
         }
 
@@ -232,8 +241,8 @@ public class UsuarioController {
         LocalDate fecha = LocalDate.parse((String) body.get("fecha"));
         String motivo = (String) body.get("motivo");
 
-        Usuario practicante = usuarioRepository.findByDni(dniPracticante).orElse(null);
-        if (practicante == null || practicante.getRol() != Rol.PRACTICANTE) {
+        Usuario practicante = usuarioRepository.findByDniAndRol(dniPracticante, Rol.PRACTICANTE).orElse(null);
+        if (practicante == null) {
             return ResponseEntity.badRequest().body("El DNI no pertenece a un practicante.");
         }
 
@@ -255,8 +264,10 @@ public class UsuarioController {
     @GetMapping("/encuesta/preguntas")
     public ResponseEntity<?> obtenerPreguntas() {
         String dni = SecurityContextHolder.getContext().getAuthentication().getName();
-        Usuario user = usuarioRepository.findByDni(dni).orElse(null);
-        if (user == null) return ResponseEntity.badRequest().body("Usuario no encontrado.");
+        List<Usuario> usuarios = usuarioRepository.findByDni(dni);
+        if (usuarios.isEmpty()) return ResponseEntity.badRequest().body("Usuario no encontrado.");
+
+        Usuario user = usuarios.get(0);
 
         boolean debe = encuestaService.debeRealizarEncuesta(user);
         if (!debe) {
@@ -284,8 +295,10 @@ public class UsuarioController {
     @PostMapping("/encuesta/responder")
     public ResponseEntity<String> responderEncuesta(@RequestBody Map<String, String> respuestas) {
         String dni = SecurityContextHolder.getContext().getAuthentication().getName();
-        Usuario user = usuarioRepository.findByDni(dni).orElse(null);
-        if (user == null) return ResponseEntity.badRequest().body("Usuario no encontrado.");
+        List<Usuario> usuarios = usuarioRepository.findByDni(dni);
+        if (usuarios.isEmpty()) return ResponseEntity.badRequest().body("Usuario no encontrado.");
+
+        Usuario user = usuarios.get(0);
 
         Map<Long, String> respuestasMap = new HashMap<>();
         for (Map.Entry<String, String> entry : respuestas.entrySet()) {
@@ -329,8 +342,10 @@ public class UsuarioController {
     @PostMapping("/cambiar-password")
     public ResponseEntity<String> cambiarPassword(@RequestBody CambioPasswordRequest cpRequest) {
         String dni = SecurityContextHolder.getContext().getAuthentication().getName();
-        Usuario user = usuarioRepository.findByDni(dni).orElse(null);
-        if (user == null) return ResponseEntity.badRequest().body("Usuario no encontrado.");
+        List<Usuario> usuarios = usuarioRepository.findByDni(dni);
+        if (usuarios.isEmpty()) return ResponseEntity.badRequest().body("Usuario no encontrado.");
+
+        Usuario user = usuarios.get(0);
 
         if (!user.isCambioPasswordRequerido()) {
             return ResponseEntity.ok("CAMBIO YA REALIZADO");
@@ -375,7 +390,7 @@ public class UsuarioController {
     @PreAuthorize("hasRole('PRACTICANTE')")
     public ResponseEntity<String> marcar() {
         String dni = SecurityContextHolder.getContext().getAuthentication().getName();
-        Usuario user = usuarioRepository.findByDni(dni).orElse(null);
+        Usuario user = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
         if (user == null) return ResponseEntity.badRequest().body("Usuario no encontrado.");
 
         HorarioUsuario horario = horarioUsuarioRepository.findByUsuario(user).orElse(null);
@@ -387,7 +402,6 @@ public class UsuarioController {
                     .body("¡Usted ya ha completado su proceso de prácticas! Ya no es necesaria la marcación.");
         }
 
-        // Ignorar registros de libro para no bloquear marcación real
         LocalDate hoy = LocalDate.now();
         List<RegistroAsistencia> registrosHoy = asistenciaService.obtenerRegistrosDelDia(user, hoy)
                 .stream()
@@ -410,7 +424,7 @@ public class UsuarioController {
     @GetMapping("/historial")
     public ResponseEntity<List<RegistroAsistencia>> historial() {
         String dni = SecurityContextHolder.getContext().getAuthentication().getName();
-        Usuario user = usuarioRepository.findByDni(dni).orElse(null);
+        Usuario user = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
         if (user == null) return ResponseEntity.badRequest().build();
         return ResponseEntity.ok(asistenciaService.obtenerHistorial(user));
     }
@@ -419,8 +433,8 @@ public class UsuarioController {
     @PostMapping("/horario")
     @PreAuthorize("hasAnyRole('ADMIN','RRHH')")
     public ResponseEntity<String> asignarHorario(@RequestBody HorarioRequest request) {
-        Usuario user = usuarioRepository.findByDni(request.getDni()).orElse(null);
-        if (user == null || user.getRol() != Rol.PRACTICANTE) {
+        Usuario user = usuarioRepository.findByDniAndRol(request.getDni(), Rol.PRACTICANTE).orElse(null);
+        if (user == null) {
             return ResponseEntity.badRequest().body("El DNI ingresado no pertenece a un practicante.");
         }
 
@@ -450,8 +464,8 @@ public class UsuarioController {
     @PreAuthorize("hasAnyRole('OPERADOR','ADMIN','RRHH')")
     public ResponseEntity<?> crearSolicitud(@RequestBody SolicitudRequest request) {
         String dniSolicitante = SecurityContextHolder.getContext().getAuthentication().getName();
-        Usuario practicante = usuarioRepository.findByDni(request.getDniPracticante()).orElse(null);
-        if (practicante == null || practicante.getRol() != Rol.PRACTICANTE) {
+        Usuario practicante = usuarioRepository.findByDniAndRol(request.getDniPracticante(), Rol.PRACTICANTE).orElse(null);
+        if (practicante == null) {
             return ResponseEntity.badRequest().body("El DNI ingresado no pertenece a un practicante.");
         }
 
@@ -477,8 +491,9 @@ public class UsuarioController {
     @GetMapping("/solicitudes")
     public ResponseEntity<List<Solicitud>> misSolicitudes() {
         String dni = SecurityContextHolder.getContext().getAuthentication().getName();
-        Usuario user = usuarioRepository.findByDni(dni).orElse(null);
-        if (user == null) return ResponseEntity.badRequest().build();
+        List<Usuario> usuarios = usuarioRepository.findByDni(dni);
+        if (usuarios.isEmpty()) return ResponseEntity.badRequest().build();
+        Usuario user = usuarios.get(0);
         return ResponseEntity.ok(solicitudService.obtenerSolicitudes(user));
     }
 
@@ -489,9 +504,9 @@ public class UsuarioController {
         try {
             LocalDate fechaObj = LocalDate.parse(fecha);
             String dni = SecurityContextHolder.getContext().getAuthentication().getName();
-            Usuario user = usuarioRepository.findByDni(dni).orElse(null);
+            List<Usuario> usuarios = usuarioRepository.findByDni(dni);
             byte[] excel;
-            if (user != null && user.getRol() == Rol.PRACTICANTE) {
+            if (!usuarios.isEmpty() && usuarios.get(0).getRol() == Rol.PRACTICANTE) {
                 excel = reporteService.generarExcelPorUsuario(fechaObj, dni);
             } else {
                 excel = reporteService.generarExcelDiario(fechaObj);
@@ -554,12 +569,17 @@ public class UsuarioController {
                 .findFirst().get().getAuthority();
         if (rol.contains("JEFE")) {
             String dniJefe = SecurityContextHolder.getContext().getAuthentication().getName();
-            Usuario jefe = usuarioRepository.findByDni(dniJefe).orElse(null);
-            if (jefe != null && jefe.getArea() != null) {
-                porUsuario.entrySet().removeIf(entry -> {
-                    Usuario u = usuarioRepository.findByDni(entry.getKey()).orElse(null);
-                    return u == null || !jefe.getArea().equals(u.getArea());
-                });
+            List<Usuario> jefes = usuarioRepository.findByDni(dniJefe);
+            if (!jefes.isEmpty()) {
+                Usuario jefe = jefes.get(0);
+                if (jefe.getArea() != null) {
+                    porUsuario.entrySet().removeIf(entry -> {
+                        List<Usuario> usuarios = usuarioRepository.findByDni(entry.getKey());
+                        if (usuarios.isEmpty()) return true;
+                        Usuario u = usuarios.get(0);
+                        return u == null || !jefe.getArea().equals(u.getArea());
+                    });
+                }
             }
         }
 
@@ -570,8 +590,9 @@ public class UsuarioController {
         List<Map<String, String>> practicantes = new ArrayList<>();
         for (Map.Entry<String, List<RegistroAsistencia>> entry : porUsuario.entrySet()) {
             String dni = entry.getKey();
-            Usuario u = usuarioRepository.findByDni(dni).orElse(null);
-            if (u == null) continue;
+            List<Usuario> usuarios = usuarioRepository.findByDni(dni);
+            if (usuarios.isEmpty()) continue;
+            Usuario u = usuarios.get(0);
             List<RegistroAsistencia> regs = entry.getValue();
             String horaEntrada = regs.stream().filter(r -> r.getTipo().equals("ENTRADA"))
                     .map(r -> r.getFechaHora().toLocalTime().toString()).findFirst().orElse("-");
@@ -693,8 +714,9 @@ public class UsuarioController {
     @GetMapping("/notificaciones")
     public ResponseEntity<Map<String, Object>> obtenerNotificaciones() {
         String dni = SecurityContextHolder.getContext().getAuthentication().getName();
-        Usuario user = usuarioRepository.findByDni(dni).orElse(null);
-        if (user == null) return ResponseEntity.badRequest().build();
+        List<Usuario> usuarios = usuarioRepository.findByDni(dni);
+        if (usuarios.isEmpty()) return ResponseEntity.badRequest().build();
+        Usuario user = usuarios.get(0);
         return ResponseEntity.ok(notificacionService.obtenerNotificaciones(user));
     }
 
@@ -709,7 +731,7 @@ public class UsuarioController {
     @GetMapping("/resumen-hoy")
     public ResponseEntity<Map<String, Object>> resumenHoy() {
         String dni = SecurityContextHolder.getContext().getAuthentication().getName();
-        Usuario user = usuarioRepository.findByDni(dni).orElse(null);
+        Usuario user = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
         if (user == null) return ResponseEntity.badRequest().build();
 
         LocalDate hoy = LocalDate.now();
@@ -744,7 +766,7 @@ public class UsuarioController {
     @GetMapping("/admin/practicante/{dni}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Map<String, Object>> resumenPracticante(@PathVariable String dni) {
-        Usuario user = usuarioRepository.findByDni(dni).orElse(null);
+        Usuario user = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
         if (user == null) return ResponseEntity.notFound().build();
 
         long diasAsistidos = registroRepo.countDiasAsistidos(dni);
@@ -769,16 +791,18 @@ public class UsuarioController {
     @PreAuthorize("hasRole('JEFE')")
     public ResponseEntity<DashboardDiario> dashboardArea(@PathVariable String fecha) {
         String dni = SecurityContextHolder.getContext().getAuthentication().getName();
-        Usuario jefe = usuarioRepository.findByDni(dni).orElse(null);
-        if (jefe == null || jefe.getArea() == null) return ResponseEntity.badRequest().build();
+        List<Usuario> jefes = usuarioRepository.findByDni(dni);
+        if (jefes.isEmpty()) return ResponseEntity.badRequest().build();
+        Usuario jefe = jefes.get(0);
+        if (jefe.getArea() == null) return ResponseEntity.badRequest().build();
         return ResponseEntity.ok(dashboardService.obtenerDashboardPorArea(LocalDate.parse(fecha), jefe.getArea().getNombre()));
     }
 
     @GetMapping("/practicante/buscar/{dni}")
     @PreAuthorize("hasAnyRole('ADMIN','RRHH','JEFE','OPERADOR')")
     public ResponseEntity<Map<String, Object>> buscarPracticante(@PathVariable String dni) {
-        Usuario user = usuarioRepository.findByDni(dni).orElse(null);
-        if (user == null || user.getRol() != Rol.PRACTICANTE) {
+        Usuario user = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
+        if (user == null) {
             return ResponseEntity.badRequest().body(Collections.singletonMap("error", "El DNI no pertenece a un practicante."));
         }
 
@@ -786,8 +810,8 @@ public class UsuarioController {
                 .stream().findFirst().get().getAuthority();
         if (rolSolicitante.contains("JEFE")) {
             String dniJefe = SecurityContextHolder.getContext().getAuthentication().getName();
-            Usuario jefe = usuarioRepository.findByDni(dniJefe).orElse(null);
-            if (jefe == null || jefe.getArea() == null || !jefe.getArea().equals(user.getArea())) {
+            List<Usuario> jefes = usuarioRepository.findByDni(dniJefe);
+            if (jefes.isEmpty() || jefes.get(0).getArea() == null || !jefes.get(0).getArea().equals(user.getArea())) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Collections.singletonMap("error", "No tiene permiso para ver este practicante."));
             }
         }
@@ -804,14 +828,10 @@ public class UsuarioController {
     @GetMapping("/practicante/datos/{dni}")
     @PreAuthorize("hasAnyRole('ADMIN','RRHH','OPERADOR','JEFE')")
     public ResponseEntity<?> obtenerDatosPracticante(@PathVariable String dni) {
-        Usuario user = usuarioRepository.findByDni(dni).orElse(null);
+        Usuario user = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
         if (user == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body(Collections.singletonMap("error", "El DNI no está registrado en el sistema."));
-        }
-        if (user.getRol() != Rol.PRACTICANTE) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(Collections.singletonMap("error", "Este DNI no pertenece a un Practicante."));
+                    .body(Collections.singletonMap("error", "El DNI no está registrado como Practicante."));
         }
 
         HorarioUsuario horario = horarioUsuarioRepository.findByUsuario(user).orElse(null);
@@ -823,6 +843,9 @@ public class UsuarioController {
         resp.put("areaId", user.getArea() != null ? user.getArea().getId() : null);
         resp.put("areaNombre", user.getArea() != null ? user.getArea().getNombre() : "Sin área");
         resp.put("horasContrato", horario != null ? horario.getHorasContrato() : 360);
+        resp.put("carrera", user.getCarrera());
+        resp.put("universidad", user.getUniversidad());
+        resp.put("fechaNacimiento", user.getFechaNacimiento() != null ? user.getFechaNacimiento().toString() : "");
         return ResponseEntity.ok(resp);
     }
 
@@ -835,21 +858,35 @@ public class UsuarioController {
         String correo = (String) body.get("correo");
         Long areaId = body.get("areaId") != null ? Long.parseLong(body.get("areaId").toString()) : null;
         Double horasContrato = body.get("horasContrato") != null ? Double.parseDouble(body.get("horasContrato").toString()) : null;
+        String carrera = (String) body.get("carrera");
+        String universidad = (String) body.get("universidad");
+        // NUEVO: fecha de nacimiento
+        String fechaNacimientoStr = (String) body.get("fechaNacimiento");
+        LocalDate fechaNacimiento = null;
+        if (fechaNacimientoStr != null && !fechaNacimientoStr.trim().isEmpty()) {
+            try {
+                fechaNacimiento = LocalDate.parse(fechaNacimientoStr);
+            } catch (Exception e) {
+                return ResponseEntity.badRequest().body("Formato de fecha de nacimiento inválido.");
+            }
+        }
 
         String rolSolicitante = SecurityContextHolder.getContext().getAuthentication().getAuthorities()
                 .stream().findFirst().get().getAuthority();
         String dniSolicitante = SecurityContextHolder.getContext().getAuthentication().getName();
 
-        Usuario usuario = usuarioRepository.findByDni(dniObjetivo).orElse(null);
-        if (usuario == null || usuario.getRol() != Rol.PRACTICANTE) {
+        Usuario usuario = usuarioRepository.findByDniAndRol(dniObjetivo, Rol.PRACTICANTE).orElse(null);
+        if (usuario == null) {
             return ResponseEntity.badRequest().body("El DNI no pertenece a un practicante.");
         }
 
-        // Admin, RRHH y ahora también Operador actualizan directamente
         if (rolSolicitante.contains("ADMIN") || rolSolicitante.contains("RRHH") || rolSolicitante.contains("OPERADOR")) {
             usuario.setNombre(nombre);
             usuario.setApellido(apellido);
             usuario.setCorreo(correo);
+            usuario.setCarrera(carrera);
+            usuario.setUniversidad(universidad);
+            usuario.setFechaNacimiento(fechaNacimiento); // permite actualizar o limpiar
             if (areaId != null) {
                 Area area = areaRepository.findById(areaId).orElse(null);
                 usuario.setArea(area);
@@ -867,13 +904,12 @@ public class UsuarioController {
                 }
                 horario.setHorasContrato(horasContrato);
                 horarioUsuarioRepository.save(horario);
-                verificarYLimpiarValidaciones(usuario);  // ← NUEVA LÍNEA: revierte validaciones si el nuevo total de horas no se cumple
+                verificarYLimpiarValidaciones(usuario);
             }
             auditoriaService.registrar(dniSolicitante, "ACTUALIZACION DATOS",
                     "Actualizados datos de " + dniObjetivo + " por " + rolSolicitante);
             return ResponseEntity.ok("Datos actualizados correctamente. Se registró su acción en auditoría para posterior revisión.");
         } else {
-            // Solo JEFE enviaría solicitud de aprobación (si se decidiera mantener)
             Solicitud solicitud = new Solicitud();
             solicitud.setUsuario(usuario);
             solicitud.setTipo("ACTUALIZACION DATOS");
@@ -885,15 +921,17 @@ public class UsuarioController {
         }
     }
 
-    // ========== ACTUALIZAR USUARIO (CORREGIDO CON VALIDACIONES) ==========
+    // ========== ACTUALIZAR USUARIO (admin y rrhh) ==========
     @PutMapping("/actualizar-usuario")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN','RRHH')")
     public ResponseEntity<String> actualizarUsuario(@RequestBody Map<String, Object> body) {
-        String dniAdmin = SecurityContextHolder.getContext().getAuthentication().getName();
-        Usuario admin = usuarioRepository.findByDni(dniAdmin).orElse(null);
+        String dniSolicitante = SecurityContextHolder.getContext().getAuthentication().getName();
+        List<Usuario> solicitantes = usuarioRepository.findByDni(dniSolicitante);
+        if (solicitantes.isEmpty()) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Usuario no encontrado.");
+        Usuario solicitante = solicitantes.get(0);
 
-        String passwordAdmin = (String) body.get("passwordAdmin");
-        if (admin == null || !passwordEncoder.matches(passwordAdmin, admin.getPassword())) {
+        String passwordSolicitante = (String) body.get("passwordAdmin");
+        if (!passwordEncoder.matches(passwordSolicitante, solicitante.getPassword())) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("CONTRASEÑA INCORRECTA");
         }
 
@@ -903,8 +941,27 @@ public class UsuarioController {
         String correo = (String) body.get("correo");
         String nuevoRol = (String) body.get("rol");
         Long areaId = body.get("areaId") != null ? Long.parseLong(body.get("areaId").toString()) : null;
+        String carrera = (String) body.get("carrera");
+        String universidad = (String) body.get("universidad");
+        // NUEVO: fecha de nacimiento
+        String fechaNacimientoStr = (String) body.get("fechaNacimiento");
+        LocalDate fechaNacimiento = null;
+        if (fechaNacimientoStr != null && !fechaNacimientoStr.trim().isEmpty()) {
+            try {
+                fechaNacimiento = LocalDate.parse(fechaNacimientoStr);
+            } catch (Exception e) {
+                return ResponseEntity.badRequest().body("Formato de fecha de nacimiento inválido.");
+            }
+        }
 
-        Usuario usuario = usuarioRepository.findByDni(dniObjetivo).orElse(null);
+        Rol rolObjetivo = nuevoRol != null && !nuevoRol.isEmpty() ? Rol.valueOf(nuevoRol) : null;
+        Usuario usuario = null;
+        if (rolObjetivo != null) {
+            usuario = usuarioRepository.findByDniAndRol(dniObjetivo, rolObjetivo).orElse(null);
+        } else {
+            List<Usuario> usuarios = usuarioRepository.findByDni(dniObjetivo);
+            if (!usuarios.isEmpty()) usuario = usuarios.get(0);
+        }
         if (usuario == null) return ResponseEntity.badRequest().body("Usuario no encontrado.");
 
         Double horasContrato = null;
@@ -923,6 +980,9 @@ public class UsuarioController {
         boolean mismoRol = nuevoRol != null && nuevoRol.equals(usuario.getRol().name());
         boolean mismaArea = (areaId == null && usuario.getArea() == null) ||
                 (areaId != null && usuario.getArea() != null && areaId.equals(usuario.getArea().getId()));
+        // Verificar si cambió la fecha de nacimiento
+        boolean mismaFechaNac = (fechaNacimiento == null && usuario.getFechaNacimiento() == null) ||
+                (fechaNacimiento != null && fechaNacimiento.equals(usuario.getFechaNacimiento()));
 
         boolean mismasHoras = true;
         if (usuario.getRol() == Rol.PRACTICANTE && horasContrato != null) {
@@ -931,7 +991,7 @@ public class UsuarioController {
             mismasHoras = Math.abs(actual - horasContrato) < 0.01;
         }
 
-        if (mismoNombre && mismoApellido && mismoCorreo && mismoRol && mismaArea && mismasHoras) {
+        if (mismoNombre && mismoApellido && mismoCorreo && mismoRol && mismaArea && mismasHoras && mismaFechaNac) {
             return ResponseEntity.badRequest().body("SON LOS MISMOS DATOS, NO ES NECESARIO ACTUALIZAR");
         }
 
@@ -943,6 +1003,9 @@ public class UsuarioController {
             Area area = areaRepository.findById(areaId).orElse(null);
             usuario.setArea(area);
         }
+        usuario.setCarrera(carrera);
+        usuario.setUniversidad(universidad);
+        usuario.setFechaNacimiento(fechaNacimiento);
         usuarioRepository.save(usuario);
 
         if (usuario.getRol() == Rol.PRACTICANTE && horasContrato != null) {
@@ -956,41 +1019,64 @@ public class UsuarioController {
             }
             horario.setHorasContrato(horasContrato);
             horarioUsuarioRepository.save(horario);
-            verificarYLimpiarValidaciones(usuario);  // ← NUEVA LÍNEA: revierte validaciones si el nuevo total de horas no se cumple
+            verificarYLimpiarValidaciones(usuario);
         }
 
-        auditoriaService.registrar(dniAdmin, "ACTUALIZACION USUARIO", "Admin actualizó datos de " + dniObjetivo);
+        auditoriaService.registrar(dniSolicitante, "ACTUALIZACION USUARIO", "Actualizó datos de " + dniObjetivo);
         return ResponseEntity.ok("Datos del usuario actualizados correctamente.");
     }
 
+    // Endpoint para obtener datos de usuario (con opción de filtrar por rol)
     @GetMapping("/usuario/datos/{dni}")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Map<String, Object>> obtenerDatosUsuario(@PathVariable String dni) {
-        Usuario user = usuarioRepository.findByDni(dni).orElse(null);
-        if (user == null) {
-            return ResponseEntity.notFound().build();
+    @PreAuthorize("hasAnyRole('ADMIN','RRHH')")
+    public ResponseEntity<?> obtenerDatosUsuario(@PathVariable String dni, @RequestParam(required = false) String rol) {
+        if (rol != null && !rol.isEmpty()) {
+            Usuario user = usuarioRepository.findByDniAndRol(dni, Rol.valueOf(rol)).orElse(null);
+            if (user == null) return ResponseEntity.notFound().build();
+            Map<String, Object> resp = new HashMap<>();
+            resp.put("dni", user.getDni());
+            resp.put("nombre", user.getNombre());
+            resp.put("apellido", user.getApellido());
+            resp.put("correo", user.getCorreo());
+            resp.put("rol", user.getRol().name());
+            resp.put("areaId", user.getArea() != null ? user.getArea().getId() : null);
+            resp.put("carrera", user.getCarrera());
+            resp.put("universidad", user.getUniversidad());
+            resp.put("fechaNacimiento", user.getFechaNacimiento() != null ? user.getFechaNacimiento().toString() : "");
+            if (user.getRol() == Rol.PRACTICANTE) {
+                HorarioUsuario horario = horarioUsuarioRepository.findByUsuario(user).orElse(null);
+                resp.put("horasContrato", horario != null ? horario.getHorasContrato() : 360);
+            }
+            return ResponseEntity.ok(resp);
+        } else {
+            List<Usuario> usuarios = usuarioRepository.findByDni(dni);
+            if (usuarios.isEmpty()) return ResponseEntity.notFound().build();
+            List<Map<String, Object>> lista = new ArrayList<>();
+            for (Usuario user : usuarios) {
+                Map<String, Object> resp = new HashMap<>();
+                resp.put("dni", user.getDni());
+                resp.put("nombre", user.getNombre());
+                resp.put("apellido", user.getApellido());
+                resp.put("correo", user.getCorreo());
+                resp.put("rol", user.getRol().name());
+                resp.put("areaId", user.getArea() != null ? user.getArea().getId() : null);
+                resp.put("carrera", user.getCarrera());
+                resp.put("universidad", user.getUniversidad());
+                resp.put("fechaNacimiento", user.getFechaNacimiento() != null ? user.getFechaNacimiento().toString() : "");
+                if (user.getRol() == Rol.PRACTICANTE) {
+                    HorarioUsuario horario = horarioUsuarioRepository.findByUsuario(user).orElse(null);
+                    resp.put("horasContrato", horario != null ? horario.getHorasContrato() : 360);
+                }
+                lista.add(resp);
+            }
+            return ResponseEntity.ok(lista);
         }
-
-        Map<String, Object> resp = new HashMap<>();
-        resp.put("dni", user.getDni());
-        resp.put("nombre", user.getNombre());
-        resp.put("apellido", user.getApellido());
-        resp.put("correo", user.getCorreo());
-        resp.put("rol", user.getRol().name());
-        resp.put("areaId", user.getArea() != null ? user.getArea().getId() : null);
-
-        if (user.getRol() == Rol.PRACTICANTE) {
-            HorarioUsuario horario = horarioUsuarioRepository.findByUsuario(user).orElse(null);
-            resp.put("horasContrato", horario != null ? horario.getHorasContrato() : 360);
-        }
-
-        return ResponseEntity.ok(resp);
     }
 
     @GetMapping("/mi-progreso")
     public ResponseEntity<Map<String, Object>> miProgreso() {
         String dni = SecurityContextHolder.getContext().getAuthentication().getName();
-        Usuario user = usuarioRepository.findByDni(dni).orElse(null);
+        Usuario user = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
         if (user == null) return ResponseEntity.badRequest().build();
 
         HorarioUsuario horario = horarioUsuarioRepository.findByUsuario(user).orElse(null);
@@ -1053,8 +1139,8 @@ public class UsuarioController {
             datos.put("diasAsistidos", diasAsistidos);
             datos.put("porcentaje", porcentaje);
             datos.put("finalizado", porcentaje >= 100.0);
-            datos.put("validadoOperador", p.isValidadoOperador());
-            datos.put("validadoJefe", p.isValidadoJefe());
+            datos.put("validadoOperador", p.isValidadoOperador() && porcentaje >= 100);
+            datos.put("validadoJefe", p.isValidadoJefe() && porcentaje >= 100);
 
             boolean puedeDescargar = false;
             if (porcentaje >= 100.0) {
@@ -1072,12 +1158,12 @@ public class UsuarioController {
         return ResponseEntity.ok(lista);
     }
 
-    // ========== CERTIFICADO EN PDF PARA RRHH ==========
+    // ========== CERTIFICADO EN PDF PARA RRHH (descarga simple) ==========
     @GetMapping("/rrhh/certificado/{dni}")
     @PreAuthorize("hasRole('RRHH')")
     public ResponseEntity<byte[]> descargarCertificado(@PathVariable String dni) {
-        Usuario p = usuarioRepository.findByDni(dni).orElse(null);
-        if (p == null || p.getRol() != Rol.PRACTICANTE) return ResponseEntity.badRequest().build();
+        Usuario p = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
+        if (p == null) return ResponseEntity.badRequest().build();
 
         HorarioUsuario horario = horarioUsuarioRepository.findByUsuario(p).orElse(null);
         double horasTotal = (horario != null && horario.getHorasContrato() != null) ? horario.getHorasContrato() : 360;
@@ -1116,7 +1202,6 @@ public class UsuarioController {
     }
 
     // ========== HORARIO SEMANAL (FLEXIBLE) ==========
-
     @PostMapping("/horario-semanal")
     @PreAuthorize("hasAnyRole('ADMIN','RRHH','OPERADOR')")
     @Transactional
@@ -1125,8 +1210,8 @@ public class UsuarioController {
             String dni = (String) body.get("dni");
             List<Map<String, Object>> horarios = (List<Map<String, Object>>) body.get("horarios");
 
-            Usuario practicante = usuarioRepository.findByDni(dni).orElse(null);
-            if (practicante == null || practicante.getRol() != Rol.PRACTICANTE) {
+            Usuario practicante = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
+            if (practicante == null) {
                 return ResponseEntity.badRequest().body("El DNI no pertenece a un practicante.");
             }
 
@@ -1147,7 +1232,6 @@ public class UsuarioController {
                 }
             }
 
-            // Eliminación segura con deleteAll + flush/clear para forzar la sincronización
             List<HorarioSemanal> existentes = horarioSemanalRepository.findByUsuarioId(practicante.getId());
             if (!existentes.isEmpty()) {
                 horarioSemanalRepository.deleteAll(existentes);
@@ -1220,8 +1304,8 @@ public class UsuarioController {
     @GetMapping("/horario-semanal/{dni}")
     @PreAuthorize("hasAnyRole('ADMIN','RRHH','OPERADOR')")
     public ResponseEntity<List<Map<String, Object>>> obtenerHorarioSemanal(@PathVariable String dni) {
-        Usuario practicante = usuarioRepository.findByDni(dni).orElse(null);
-        if (practicante == null || practicante.getRol() != Rol.PRACTICANTE) {
+        Usuario practicante = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
+        if (practicante == null) {
             return ResponseEntity.badRequest().build();
         }
 
@@ -1262,13 +1346,14 @@ public class UsuarioController {
     }
 
     // ========== ENDPOINTS PARA JEFE DE OFICINA ==========
-
     @GetMapping("/jefe/practicantes-area")
     @PreAuthorize("hasRole('JEFE')")
     public ResponseEntity<List<Map<String, Object>>> practicantesArea() {
         String dniJefe = SecurityContextHolder.getContext().getAuthentication().getName();
-        Usuario jefe = usuarioRepository.findByDni(dniJefe).orElse(null);
-        if (jefe == null || jefe.getArea() == null) return ResponseEntity.badRequest().build();
+        List<Usuario> jefes = usuarioRepository.findByDni(dniJefe);
+        if (jefes.isEmpty()) return ResponseEntity.badRequest().build();
+        Usuario jefe = jefes.get(0);
+        if (jefe.getArea() == null) return ResponseEntity.badRequest().build();
 
         List<Usuario> practicantes = usuarioRepository.findByRol(Rol.PRACTICANTE);
         List<Map<String, Object>> lista = new ArrayList<>();
@@ -1289,7 +1374,7 @@ public class UsuarioController {
             datos.put("area", p.getArea().getNombre());
             datos.put("horasCumplidas", horasAcum);
             datos.put("porcentaje", porcentaje);
-            datos.put("certificadoAprobado", p.isCertificadoAprobado());
+            datos.put("certificadoAprobado", p.isCertificadoAprobado() && porcentaje >= 100);
 
             lista.add(datos);
         }
@@ -1300,11 +1385,13 @@ public class UsuarioController {
     @PreAuthorize("hasRole('JEFE')")
     public ResponseEntity<String> aprobarCertificacion(@PathVariable String dni) {
         String dniJefe = SecurityContextHolder.getContext().getAuthentication().getName();
-        Usuario jefe = usuarioRepository.findByDni(dniJefe).orElse(null);
-        if (jefe == null || jefe.getArea() == null) return ResponseEntity.badRequest().body("Jefe no encontrado.");
+        List<Usuario> jefes = usuarioRepository.findByDni(dniJefe);
+        if (jefes.isEmpty()) return ResponseEntity.badRequest().body("Jefe no encontrado.");
+        Usuario jefe = jefes.get(0);
+        if (jefe.getArea() == null) return ResponseEntity.badRequest().body("Jefe no encontrado.");
 
-        Usuario practicante = usuarioRepository.findByDni(dni).orElse(null);
-        if (practicante == null || practicante.getRol() != Rol.PRACTICANTE)
+        Usuario practicante = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
+        if (practicante == null)
             return ResponseEntity.badRequest().body("Practicante no encontrado.");
 
         if (!jefe.getArea().equals(practicante.getArea()))
@@ -1332,8 +1419,8 @@ public class UsuarioController {
     @PreAuthorize("hasRole('OPERADOR')")
     public ResponseEntity<String> validarOperador(@PathVariable String dni) {
         String dniOperador = SecurityContextHolder.getContext().getAuthentication().getName();
-        Usuario p = usuarioRepository.findByDni(dni).orElse(null);
-        if (p == null || p.getRol() != Rol.PRACTICANTE)
+        Usuario p = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
+        if (p == null)
             return ResponseEntity.badRequest().body("Practicante no encontrado.");
 
         HorarioUsuario horario = horarioUsuarioRepository.findByUsuario(p).orElse(null);
@@ -1353,8 +1440,8 @@ public class UsuarioController {
     @PreAuthorize("hasRole('RRHH')")
     public ResponseEntity<String> validarRRHH(@PathVariable String dni) {
         String dniRRHH = SecurityContextHolder.getContext().getAuthentication().getName();
-        Usuario p = usuarioRepository.findByDni(dni).orElse(null);
-        if (p == null || p.getRol() != Rol.PRACTICANTE)
+        Usuario p = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
+        if (p == null)
             return ResponseEntity.badRequest().body("Practicante no encontrado.");
 
         if (!p.isValidadoJefe() || !p.isValidadoOperador()) {
@@ -1375,7 +1462,111 @@ public class UsuarioController {
         return ResponseEntity.ok("Certificación validada. Ahora puede generar el certificado.");
     }
 
-    // Método auxiliar para revocar validaciones si el practicante ya no cumple las horas
+    // ========== EMISIÓN Y ENVÍO DE CERTIFICADO ==========
+    @PostMapping("/rrhh/emitir-certificado/{dni}")
+    @PreAuthorize("hasRole('RRHH')")
+    @Transactional
+    public ResponseEntity<?> emitirCertificado(@PathVariable String dni) {
+        String dniRRHH = SecurityContextHolder.getContext().getAuthentication().getName();
+        Usuario rrhhUser = usuarioRepository.findByDniAndRol(dniRRHH, Rol.RRHH).orElse(null);
+        if (rrhhUser == null) return ResponseEntity.badRequest().body("RRHH no encontrado.");
+
+        Usuario p = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
+        if (p == null) return ResponseEntity.badRequest().body("Practicante no encontrado.");
+
+        // Verificar condiciones mínimas
+        HorarioUsuario horario = horarioUsuarioRepository.findByUsuario(p).orElse(null);
+        double horasTotal = (horario != null && horario.getHorasContrato() != null) ? horario.getHorasContrato() : 360;
+        Double horasAcum = registroRepo.sumHorasTrabajadas(dni);
+        if (horasAcum == null) horasAcum = 0.0;
+        double porcentaje = horasTotal > 0 ? (horasAcum / horasTotal) * 100 : 0;
+
+        if (!p.isValidadoJefe() || !p.isValidadoOperador()) {
+            return ResponseEntity.badRequest().body("Faltan validaciones previas (Jefe de Oficina y Operador).");
+        }
+        if (porcentaje < 100.0) {
+            return ResponseEntity.badRequest().body("El practicante aún no completa sus horas.");
+        }
+
+        // Límite de 50 emisiones
+        long countEmisiones = certificadosEmitidosRepository.countByPracticanteDni(dni);
+        if (countEmisiones >= 50) {
+            return ResponseEntity.badRequest().body("Se ha alcanzado el límite máximo de 50 emisiones para este practicante.");
+        }
+
+        // Obtener fechas de inicio y fin de prácticas
+        LocalDateTime fechaInicio = registroRepo.findPrimeraAsistencia(dni).orElse(null);
+        LocalDateTime fechaFin = registroRepo.findUltimaAsistencia(dni).orElse(null);
+
+        // Calcular número de certificado autoincremental para el año actual
+        int anioActual = LocalDate.now().getYear();
+        int siguienteNumero = certificadosEmitidosRepository.getMaxNumeroByAnio(anioActual) + 1;
+        String numeroCertificado = anioActual + "-" + String.format("%04d", siguienteNumero);
+        String numeroInforme = "INF-" + anioActual + "-" + String.format("%04d", siguienteNumero);
+        String numeroInformeSecundario = numeroInforme; // Mismo que el principal
+
+        // Marcar certificado como aprobado si no lo estaba
+        if (!p.isCertificadoAprobado()) {
+            p.setCertificadoAprobado(true);
+            p.setFechaCertificacion(LocalDate.now());
+            usuarioRepository.save(p);
+        }
+
+        // Generar PDF
+        byte[] pdfBytes = certificadoService.generarCertificadoPDF(
+                p, rrhhUser, numeroCertificado, numeroInforme, numeroInformeSecundario,
+                fechaInicio, fechaFin
+        );
+
+        // Registrar emisión
+        CertificadosEmitidos emision = new CertificadosEmitidos();
+        emision.setAnio(anioActual);
+        emision.setNumero(siguienteNumero);
+        emision.setFechaEmision(LocalDate.now());
+        emision.setPracticante(p);
+        emision.setRrhh(rrhhUser);
+        emision.setNumeroCertificado(numeroCertificado);
+        emision.setNumeroInforme(numeroInforme);
+        emision.setNumeroInformeSecundario(numeroInformeSecundario);
+        certificadosEmitidosRepository.save(emision);
+
+        // Enviar correo
+        String nombreAdjunto = "Certificado_" + numeroCertificado.replace("-", "_") + ".pdf";
+        String cuerpo = "Estimado/a " + p.getNombre() + ",\n\n"
+                + "Adjuntamos su certificado de prácticas emitido por la Municipalidad Distrital de La Victoria.\n\n"
+                + "Número de certificado: " + numeroCertificado + "\n"
+                + "Fecha de emisión: " + LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) + "\n\n"
+                + "Atentamente,\nUnidad de Recursos Humanos";
+
+        emailService.enviarCorreoConAdjunto(
+                p.getCorreo(),
+                "Certificado de Prácticas - Municipalidad Distrital de La Victoria",
+                cuerpo,
+                pdfBytes,
+                nombreAdjunto,
+                "munilavictoriachiclayo@zohomail.com",  // ← cuenta de Zelada
+                "Unidad de Recursos Humanos"
+        );
+
+        auditoriaService.registrar(dniRRHH, "EMITIR CERTIFICADO",
+                "Emitió certificado " + numeroCertificado + " para " + dni);
+
+        Map<String, Object> respuesta = new HashMap<>();
+        respuesta.put("success", true);
+        respuesta.put("numeroCertificado", numeroCertificado);
+        respuesta.put("mensaje", "Certificado emitido y enviado al correo " + p.getCorreo());
+        return ResponseEntity.ok(respuesta);
+    }
+
+    // ========== CONTAR EMISIONES DE UN PRACTICANTE ==========
+    @GetMapping("/rrhh/contar-emisiones/{dni}")
+    @PreAuthorize("hasRole('RRHH')")
+    public ResponseEntity<Map<String, Long>> contarEmisiones(@PathVariable String dni) {
+        long count = certificadosEmitidosRepository.countByPracticanteDni(dni);
+        return ResponseEntity.ok(Collections.singletonMap("count", count));
+    }
+
+    // ========== MÉTODO AUXILIAR ==========
     private void verificarYLimpiarValidaciones(Usuario practicante) {
         HorarioUsuario horario = horarioUsuarioRepository.findByUsuario(practicante).orElse(null);
         double horasTotal = (horario != null && horario.getHorasContrato() != null) ? horario.getHorasContrato() : 360;

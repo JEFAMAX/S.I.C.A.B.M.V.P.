@@ -45,7 +45,8 @@ public class NotificacionService {
 
         // JEFE: notificación si un practicante de su área llegó al 100%
         if ("JEFE".equals(rol)) {
-            Usuario jefe = usuarioRepository.findByDni(usuario.getDni()).orElse(null);
+            List<Usuario> jefes = usuarioRepository.findByDni(usuario.getDni());
+            Usuario jefe = jefes.isEmpty() ? null : jefes.get(0);
             if (jefe != null && jefe.getArea() != null) {
                 List<Usuario> practicantes = usuarioRepository.findByRol(Rol.PRACTICANTE)
                         .stream()

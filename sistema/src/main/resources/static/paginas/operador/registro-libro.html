@@ -64,7 +64,7 @@
         const horaSalida = document.getElementById('horaSalida').value;
 
         if (!dni || !fecha || (!horaEntrada && !horaSalida)) {
-            document.getElementById('resultadoRegistro').innerHTML = '<div class="alerta alerta-error">Complete los campos obligatorios.</div>';
+            mostrarToast('Complete los campos obligatorios.', 'Error');
             return;
         }
 
@@ -96,6 +96,7 @@
         const todasOk = resultados.every(r => r.ok);
         if (todasOk && resultados.length === 2) {
             html += '<div class="alerta alerta-info">Horario de entrada y salida registrada correctamente.</div>';
+            mostrarToast('Asistencia registrada correctamente.', 'Éxito');
         }
 
         html += '<p class="text-muted small mt-2">La página se limpiará automáticamente en 10 segundos.</p>';

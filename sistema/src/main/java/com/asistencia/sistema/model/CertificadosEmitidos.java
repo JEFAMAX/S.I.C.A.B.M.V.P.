@@ -1,0 +1,45 @@
+package com.asistencia.sistema.model;
+
+import jakarta.persistence.*;
+import lombok.*;
+import java.time.LocalDate;
+
+@Entity
+@Table(name = "certificados_emitidos")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+public class CertificadosEmitidos {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false)
+    private int anio;
+
+    @Column(nullable = false)
+    private int numero;
+
+    @Column(nullable = false)
+    private LocalDate fechaEmision;
+
+    @ManyToOne
+    @JoinColumn(name = "practicante_id", nullable = false)
+    private Usuario practicante;
+
+    @ManyToOne
+    @JoinColumn(name = "rrhh_id", nullable = false)
+    private Usuario rrhh;
+
+    @Column(nullable = false, length = 20)
+    private String numeroCertificado;
+
+    @Column(nullable = false, length = 20)
+    private String numeroInforme;
+
+    // Opcional: referencia secundaria (por ahora igual al informe principal)
+    @Column(length = 20)
+    private String numeroInformeSecundario;
+}

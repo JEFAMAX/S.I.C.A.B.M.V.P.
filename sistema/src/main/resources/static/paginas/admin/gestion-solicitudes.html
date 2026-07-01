@@ -47,13 +47,13 @@
     async function aprobarRec(id) {
         await fetch(`/sicabmvp/api/admin/solicitudes/${id}/aprobar`, {method:'POST'});
         cargarRecuperacion();
-        alert('Solicitud aprobada. Se ha generado una contraseña temporal.');
+        mostrarToast('Solicitud aprobada. Se ha generado una contraseña temporal.', 'Éxito');
     }
 
     async function rechazarRec(id) {
         await fetch(`/sicabmvp/api/admin/solicitudes/${id}/rechazar`, {method:'POST'});
         cargarRecuperacion();
-        alert('Solicitud rechazada.');
+        mostrarToast('Solicitud rechazada.', 'Información');
     }
 </script>
 </body>

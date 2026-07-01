@@ -42,27 +42,36 @@ public class DashboardService {
                         && areaNombre.equals(r.getUsuario().getArea().getNombre()))
                 .collect(Collectors.toList());
 
-        // Contar usuarios únicos que tengan una ENTRADA válida (A_TIEMPO o TARDANZA)
+        // Asistencias: usuarios únicos con ENTRADA válida (A_TIEMPO, TARDANZA o REGISTRO LIBRO)
         Set<String> dnisAsistencia = deArea.stream()
                 .filter(r -> r.getTipo().equals("ENTRADA") &&
-                        ("A_TIEMPO".equals(r.getEstado()) || "TARDANZA".equals(r.getEstado())))
+                        ("A_TIEMPO".equals(r.getEstado()) || "TARDANZA".equals(r.getEstado())
+                                || "REGISTRO LIBRO".equals(r.getEstado())))
                 .map(r -> r.getUsuario().getDni())
                 .collect(Collectors.toSet());
         long asistencias = dnisAsistencia.size();
 
         long tardanzas = deArea.stream().filter(r -> "TARDANZA".equals(r.getEstado())).count();
+
         long faltas = deArea.stream().filter(r -> "FALTA".equals(r.getEstado())).count();
-        long justificados = deArea.stream().filter(r -> "JUSTIFICADO".equals(r.getEstado())).count();
+
+        // Justificados: usuarios únicos que tienen al menos un registro REGISTRO LIBRO
+        Set<String> dnisJustificados = deArea.stream()
+                .filter(r -> "REGISTRO LIBRO".equals(r.getEstado()))
+                .map(r -> r.getUsuario().getDni())
+                .collect(Collectors.toSet());
+        long justificados = dnisJustificados.size();
 
         return new DashboardDiario(fecha.toString(), asistencias, tardanzas, faltas, justificados);
     }
 
     public Map<String, Object> resumenPracticante(String dni) {
-        Usuario user = usuarioRepo.findByDni(dni).orElse(null);
+        List<Usuario> usuarios = usuarioRepo.findByDni(dni);
+        Usuario user = usuarios.isEmpty() ? null : usuarios.get(0);
         if (user == null) return Collections.singletonMap("error", "Usuario no encontrado");
 
         long diasAsistidos = registroRepo.countDiasAsistidos(dni);
-        Double totalHoras = registroRepo.sumHorasTrabajadas(dni);  // ¡Usar suma, no promedio!
+        Double totalHoras = registroRepo.sumHorasTrabajadas(dni);
         if (totalHoras == null) totalHoras = 0.0;
 
         Map<String, Object> resp = new HashMap<>();

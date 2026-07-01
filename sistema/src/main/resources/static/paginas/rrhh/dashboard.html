@@ -26,7 +26,6 @@
             </div>
             <div class="row" id="tarjetas"></div>
 
-            <!-- NUEVA SECCIÓN: Tabla de practicantes del día -->
             <hr class="my-4">
             <h4>Practicantes del día</h4>
             <div id="tablaPracticantes"></div>
@@ -74,7 +73,6 @@
         } catch(e) {}
     }
 
-    // ─── TABLA DE PRACTICANTES CON PAGINACIÓN ───
     let paginaActual = 0;
     let dniBusquedaActual = '';
 
@@ -96,7 +94,6 @@
             html += '</tbody></table>';
             document.getElementById('tablaPracticantes').innerHTML = html;
 
-            // Paginación
             let pagHtml = '';
             if (data.pagina > 0) {
                 pagHtml += `<button class="btn btn-sm btn-outline" onclick="cambiarPagina(${data.pagina - 1})">Anterior</button>`;

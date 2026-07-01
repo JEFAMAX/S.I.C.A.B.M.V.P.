@@ -39,11 +39,11 @@ public class ReporteService {
         return registroRepo.findByFecha(fecha.atStartOfDay(), fecha.plusDays(1).atStartOfDay());
     }
 
-    // Dashboard con totales del día (ahora incluye registros de libro como asistencias y justificados)
+    // Dashboard con totales del día (corregido para contar usuarios únicos)
     public DashboardDiario obtenerDashboard(LocalDate fecha) {
         List<RegistroAsistencia> registros = obtenerRegistrosDelDia(fecha);
 
-        // Contar asistencias: usuarios con al menos una ENTRADA válida (incluye REGISTRO LIBRO)
+        // Asistencias: usuarios únicos con ENTRADA válida (A_TIEMPO, TARDANZA o REGISTRO LIBRO)
         Set<String> dnisAsistencia = registros.stream()
                 .filter(r -> r.getTipo().equals("ENTRADA") &&
                         ("A_TIEMPO".equals(r.getEstado()) || "TARDANZA".equals(r.getEstado())
@@ -54,10 +54,13 @@ public class ReporteService {
 
         long tardanzas   = registros.stream().filter(r -> "TARDANZA".equals(r.getEstado())).count();
         long faltas      = registros.stream().filter(r -> "FALTA".equals(r.getEstado())).count();
-        // Justificados: los que tienen estado JUSTIFICADO o REGISTRO LIBRO
-        long justificados = registros.stream()
-                .filter(r -> "JUSTIFICADO".equals(r.getEstado()) || "REGISTRO LIBRO".equals(r.getEstado()))
-                .count();
+
+        // Justificados: usuarios únicos que tienen al menos un registro REGISTRO LIBRO
+        Set<String> dnisJustificados = registros.stream()
+                .filter(r -> "REGISTRO LIBRO".equals(r.getEstado()))
+                .map(r -> r.getUsuario().getDni())
+                .collect(Collectors.toSet());
+        long justificados = dnisJustificados.size();
 
         return new DashboardDiario(fecha.toString(), asistencias, tardanzas, faltas, justificados);
     }
@@ -70,8 +73,9 @@ public class ReporteService {
 
     // Generar Excel personal (agrupado por fecha: entrada/salida en una misma fila)
     public byte[] generarExcelPorUsuario(LocalDate fecha, String dni) throws Exception {
-        Usuario usuario = usuarioRepository.findByDni(dni)
-                .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
+        List<Usuario> usuarios = usuarioRepository.findByDni(dni);
+        if (usuarios.isEmpty()) throw new RuntimeException("Usuario no encontrado");
+        Usuario usuario = usuarios.get(0); // tomar el primer usuario con ese DNI
         List<RegistroAsistencia> registros = asistenciaService.obtenerHistorial(usuario);
 
         // Agrupar por fecha

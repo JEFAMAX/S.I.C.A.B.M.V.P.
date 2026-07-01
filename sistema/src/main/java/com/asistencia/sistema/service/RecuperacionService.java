@@ -29,14 +29,14 @@ public class RecuperacionService {
     private BCryptPasswordEncoder passwordEncoder;
 
     public void solicitarRecuperacion(String dni, String contacto) {
-        Optional<Usuario> userOpt = usuarioRepository.findByDni(dni);
-        if (userOpt.isEmpty()) throw new RuntimeException("El DNI no está registrado.");
+        List<Usuario> usuarios = usuarioRepository.findByDni(dni);
+        if (usuarios.isEmpty()) throw new RuntimeException("El DNI no está registrado.");
 
-        Usuario usuario = userOpt.get();
+        // Tomamos el primer usuario (si hay varios roles, se aplica al primero)
+        Usuario usuario = usuarios.get(0);
 
-        // ─── NUEVO: SI ES ADMINISTRADOR, SE AUTO‑APRUEBA Y SE ENVÍA EL CÓDIGO POR CORREO ───
+        // ─── SI ES ADMINISTRADOR, SE AUTO‑APRUEBA Y SE ENVÍA EL CÓDIGO POR CORREO ───
         if (usuario.getRol() == Rol.ADMIN) {
-            // Generar contraseña temporal de 6 dígitos
             String temporal = String.format("%06d", new Random().nextInt(1000000));
             String hashTemporal = passwordEncoder.encode(temporal);
 
@@ -47,7 +47,6 @@ public class RecuperacionService {
             usuario.setIntentosFallidos(0);
             usuarioRepository.save(usuario);
 
-            // Enviar el código temporal al correo del administrador
             if (usuario.getCorreo() != null && !usuario.getCorreo().isEmpty()) {
                 emailService.enviarCorreo(
                         usuario.getCorreo(),
@@ -57,10 +56,10 @@ public class RecuperacionService {
             } else {
                 throw new RuntimeException("El administrador no tiene un correo electrónico registrado. Contacte al soporte técnico.");
             }
-            return; // No se crea solicitud pendiente, el código ya fue enviado
+            return;
         }
 
-        // Para el resto de roles, el flujo sigue igual: se crea una solicitud pendiente
+        // Para el resto de roles, se crea una solicitud pendiente
         Optional<SolicitudRecuperacion> ultima = solicitudRepository
                 .findTopByDniAndFechaCreacionAfterOrderByFechaCreacionDesc(dni, LocalDateTime.now().minusMinutes(5));
         if (ultima.isPresent()) throw new RuntimeException("Ya ha enviado una solicitud recientemente. Espere 5 minutos.");
@@ -80,9 +79,9 @@ public class RecuperacionService {
                 .orElseThrow(() -> new RuntimeException("Solicitud no encontrada."));
         if (!"PENDIENTE".equals(solicitud.getEstado())) throw new RuntimeException("La solicitud ya fue procesada.");
 
-        Optional<Usuario> userOpt = usuarioRepository.findByDni(solicitud.getDni());
-        if (userOpt.isEmpty()) throw new RuntimeException("Usuario asociado no encontrado.");
-        Usuario usuario = userOpt.get();
+        List<Usuario> usuarios = usuarioRepository.findByDni(solicitud.getDni());
+        if (usuarios.isEmpty()) throw new RuntimeException("Usuario asociado no encontrado.");
+        Usuario usuario = usuarios.get(0);
 
         String temporal = String.format("%06d", new Random().nextInt(1000000));
         String hashTemporal = passwordEncoder.encode(temporal);
@@ -95,10 +94,9 @@ public class RecuperacionService {
         usuarioRepository.save(usuario);
 
         solicitud.setEstado("APROBADA");
-        solicitud.setPasswordTemporalPlano(temporal); // Guardar plano para mostrarlo
+        solicitud.setPasswordTemporalPlano(temporal);
         solicitudRepository.save(solicitud);
 
-        // Enviar correo de notificación al usuario
         if (usuario.getCorreo() != null && !usuario.getCorreo().isEmpty()) {
             emailService.enviarCorreo(
                     usuario.getCorreo(),
@@ -116,10 +114,9 @@ public class RecuperacionService {
         solicitud.setEstado("RECHAZADA");
         solicitudRepository.save(solicitud);
 
-        // Enviar correo de notificación al usuario
-        Optional<Usuario> userOpt = usuarioRepository.findByDni(solicitud.getDni());
-        if (userOpt.isPresent()) {
-            Usuario usuario = userOpt.get();
+        List<Usuario> usuarios = usuarioRepository.findByDni(solicitud.getDni());
+        if (!usuarios.isEmpty()) {
+            Usuario usuario = usuarios.get(0);
             if (usuario.getCorreo() != null && !usuario.getCorreo().isEmpty()) {
                 emailService.enviarCorreo(
                         usuario.getCorreo(),

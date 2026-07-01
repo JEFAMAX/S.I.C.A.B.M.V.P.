@@ -34,6 +34,10 @@ public class Usuario {
     private LocalDate fechaNacimiento;
     private LocalDate fechaUltimaEncuesta;
 
+    // NUEVOS CAMPOS PARA CERTIFICACIÓN
+    private String carrera;
+    private String universidad;
+
     @Enumerated(EnumType.STRING)
     private Rol rol;
 

@@ -44,12 +44,24 @@
                                 <input type="email" class="form-control form-control-lg" id="correo" required>
                             </div>
                             <div class="col-md-6 mb-3">
+                                <label class="form-label">Fecha de Nacimiento</label>
+                                <input type="date" class="form-control form-control-lg" id="fechaNacimiento">
+                            </div>
+                            <div class="col-md-6 mb-3">
                                 <label class="form-label">Área</label>
                                 <select class="form-select form-select-lg" id="areaId"></select>
                             </div>
                             <div class="col-md-6 mb-3">
                                 <label class="form-label">Horas de Contrato</label>
                                 <input type="number" class="form-control form-control-lg" id="horasContrato" step="1" min="0">
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Carrera</label>
+                                <input type="text" class="form-control form-control-lg" id="carrera">
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Universidad</label>
+                                <input type="text" class="form-control form-control-lg" id="universidad">
                             </div>
                         </div>
                         <button type="submit" class="btn btn-acento btn-lg mt-3">Actualizar Datos</button>
@@ -86,7 +98,7 @@
             const res = await fetch(`/sicabmvp/api/practicante/datos/${dni}`);
             const data = await res.json();
             if (!res.ok) {
-                alert(data.error || 'Error al buscar');
+                mostrarToast(data.error || 'Error al buscar', 'Error');
                 return;
             }
             document.getElementById('nombre').value = data.nombre || '';
@@ -94,10 +106,13 @@
             document.getElementById('correo').value = data.correo || '';
             document.getElementById('horasContrato').value = data.horasContrato || 360;
             document.getElementById('areaId').value = data.areaId || '';
+            document.getElementById('fechaNacimiento').value = data.fechaNacimiento || '';
+            document.getElementById('carrera').value = data.carrera || '';
+            document.getElementById('universidad').value = data.universidad || '';
             document.getElementById('formularioEdicion').style.display = 'block';
             dniActual = dni;
         } catch(e) {
-            alert('Error de conexión');
+            mostrarToast('Error de conexión', 'Error');
         }
     }
 
@@ -110,7 +125,10 @@
             apellido: document.getElementById('apellido').value,
             correo: document.getElementById('correo').value,
             areaId: document.getElementById('areaId').value || null,
-            horasContrato: document.getElementById('horasContrato').value
+            horasContrato: document.getElementById('horasContrato').value,
+            fechaNacimiento: document.getElementById('fechaNacimiento').value || null,
+            carrera: document.getElementById('carrera').value,
+            universidad: document.getElementById('universidad').value
         };
         const res = await fetch('/sicabmvp/api/actualizar-practicante', {
             method: 'PUT',

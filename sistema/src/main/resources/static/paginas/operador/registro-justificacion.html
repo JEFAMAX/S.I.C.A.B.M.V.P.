@@ -78,11 +78,11 @@
         const motivo = document.getElementById('motivoDesc').value.trim();
 
         if (!dni || !fecha || !motivo) {
-            document.getElementById('resultado').innerHTML = '<div class="alerta alerta-error">Complete todos los campos obligatorios.</div>';
+            mostrarToast('Complete todos los campos obligatorios.', 'Error');
             return;
         }
         if (!horaEntrada && !horaSalida) {
-            document.getElementById('resultado').innerHTML = '<div class="alerta alerta-error">Debe ingresar al menos una hora (entrada o salida).</div>';
+            mostrarToast('Debe ingresar al menos una hora (entrada o salida).', 'Error');
             return;
         }
 
@@ -113,6 +113,9 @@
                 : `<div class="alerta alerta-error">${r.msg}</div>`;
         });
         document.getElementById('resultado').innerHTML = html;
+        if (resultados.every(r => r.ok)) {
+            mostrarToast('Asistencia registrada correctamente.', 'Éxito');
+        }
     });
 </script>
 </body>

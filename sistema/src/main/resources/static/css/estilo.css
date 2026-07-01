@@ -173,7 +173,7 @@ a:hover { color: var(--acento); }
   to { transform: rotate(360deg); }
 }
 
-/* Modal cumpleaños */
+/* Modal cumpleaños (heredado) */
 .modal-overlay {
   position: fixed; top: 0; left: 0; right: 0; bottom: 0;
   background: rgba(0,0,0,0.5);
@@ -258,9 +258,106 @@ input[type="date"]:focus, select:focus {
     margin-left: 0.5rem;
 }
 
-/* Estilo para impresión (solo muestra la tabla) */
-@media print {
-    body * { visibility: hidden; }
-    .table, .table * { visibility: visible; }
-    .table { position: absolute; top: 0; left: 0; width: 100%; }
+/* ============================================= */
+/* MODALES Y MINI VENTANAS FLOTANTES (TOAST)      */
+/* ============================================= */
+
+/* Contenedor del toast (ventana emergente inferior derecha) */
+.toast-muni {
+    position: fixed;
+    bottom: 30px;
+    right: 30px;
+    background: white;
+    border-radius: 16px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25);
+    padding: 20px 25px;
+    z-index: 9999;
+    min-width: 280px;
+    max-width: 380px;
+    font-family: 'Inter', sans-serif;
+    animation: fadeInUp 0.4s;
+    border-left: 6px solid var(--primario);
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+/* Icono opcional dentro del toast */
+.toast-muni .toast-icon {
+    font-size: 1.8rem;
+    color: var(--acento);
+    line-height: 1;
+}
+
+/* Textos del toast */
+.toast-muni .toast-content {
+    flex: 1;
+}
+.toast-muni .toast-title {
+    font-weight: 600;
+    color: var(--primario);
+    margin-bottom: 4px;
+}
+.toast-muni .toast-message {
+    font-size: 0.95rem;
+    color: #444;
+    margin-bottom: 0; /* eliminado el margen extra porque ya no hay IP */
+}
+
+/* Botón de cierre */
+.toast-muni .toast-close {
+    position: absolute;
+    top: 8px;
+    right: 12px;
+    background: none;
+    border: none;
+    font-size: 1.3rem;
+    color: #999;
+    cursor: pointer;
+    line-height: 1;
+}
+.toast-muni .toast-close:hover {
+    color: #333;
+}
+
+/* Overlay para modales centrados (mejorado) */
+.modal-overlay {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0, 0, 0, 0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 9998;
+    animation: fadeIn 0.3s;
+}
+
+/* Modal centrado con tarjeta */
+.modal-card {
+    background: white;
+    border-radius: 20px;
+    padding: 30px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+    max-width: 500px;
+    width: 90%;
+    text-align: center;
+    animation: fadeIn 0.4s;
+}
+.modal-card h3 {
+    color: var(--primario);
+    margin-bottom: 15px;
+}
+.modal-card p {
+    font-size: 1.05rem;
+    margin-bottom: 20px;
+    color: #444;
+}
+.modal-card .btn {
+    margin: 5px;
+}
+
+/* Animación de entrada para toast */
+@keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(30px); }
+    to { opacity: 1; transform: translateY(0); }
 }
