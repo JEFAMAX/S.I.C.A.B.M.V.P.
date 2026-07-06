@@ -25,26 +25,36 @@ public class SecurityConfig {
                         // 2. Páginas públicas (login, registro, recuperación, cambiar contraseña)
                         .requestMatchers("/", "/index.html", "/paginas/publico/**").permitAll()
 
-                        // 3. Páginas exclusivas por rol
+                        // 3. Endpoints públicos del backend
+                        .requestMatchers("/api/login", "/api/registro", "/api/recuperar", "/api/estado-solicitud/**", "/api/cambiar-password").permitAll()
+
+                        // 4. Rutas públicas para Firma Perú y archivos temporales
+                        .requestMatchers(
+                                "/temp_certificados/**",
+                                "/pdf_firmados/**",
+                                "/api/firmaperu/param",
+                                "/api/firmaperu/upload/**",
+                                "/api/firmaperu/iniciar/**",
+                                "/api/firmaperu/descargar-temp/**"   // NUEVO: endpoint de descarga temporal
+                        ).permitAll()
+
+                        // 5. Páginas exclusivas por rol
                         .requestMatchers("/paginas/admin/**").hasRole("ADMIN")
                         .requestMatchers("/paginas/rrhh/**").hasRole("RRHH")
                         .requestMatchers("/paginas/operador/**").hasRole("OPERADOR")
                         .requestMatchers("/paginas/jefe-oficina/**").hasRole("JEFE")
                         .requestMatchers("/paginas/practicante/**").hasRole("PRACTICANTE")
 
-                        // 4. Encuesta común (cualquier rol autenticado)
+                        // 6. Encuesta común (cualquier rol autenticado)
                         .requestMatchers("/paginas/encuesta.html").authenticated()
 
-                        // 5. Endpoints públicos del backend
-                        .requestMatchers("/api/login", "/api/registro", "/api/recuperar", "/api/estado-solicitud/**", "/api/cambiar-password").permitAll()
-
-                        // 6. Endpoints de administración (solo ADMIN)
+                        // 7. Endpoints de administración (solo ADMIN)
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
 
-                        // 7. Endpoints de RRHH
+                        // 8. Endpoints de RRHH
                         .requestMatchers("/api/rrhh/**").hasRole("RRHH")
 
-                        // 8. Cualquier otra petición requiere autenticación
+                        // 9. Cualquier otra petición requiere autenticación
                         .anyRequest().authenticated()
                 )
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.ALWAYS));

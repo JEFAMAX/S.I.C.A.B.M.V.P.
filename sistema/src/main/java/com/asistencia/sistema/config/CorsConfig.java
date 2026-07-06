@@ -15,25 +15,25 @@ public class CorsConfig {
     public CorsFilter corsFilter() {
         CorsConfiguration config = new CorsConfiguration();
 
-        // 1. Orígenes permitidos (URLs de tu futuro frontend)
-        config.setAllowedOrigins(Arrays.asList(
-                "http://localhost:3000",   // React común
-                "http://localhost:4200",   // Angular común
-                "http://localhost:5173"    // Vite común (React moderno)
+        // Permitir todos los orígenes para Firma Perú (plugin local en localhost:XXXX)
+        config.setAllowedOriginPatterns(Arrays.asList(
+                "http://localhost:*",
+                "http://127.0.0.1:*",
+                "http://192.168.1.10:9080",
+                "https://apps.firmaperu.gob.pe"
         ));
 
-        // 2. Métodos HTTP que el frontend puede usar
         config.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-
-        // 3. Cabeceras permitidas
         config.setAllowedHeaders(Arrays.asList("*"));
-
-        // 4. Permitir el envío de cookies de sesión (JSESSIONID) desde el frontend
         config.setAllowCredentials(true);
 
-        // 5. Aplicar esta configuración a todas las rutas de la API
+        // Exponer headers si es necesario
+        config.setExposedHeaders(Arrays.asList("Content-Type", "Authorization"));
+
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", config);
+        source.registerCorsConfiguration("/api/firmaperu/**", config); // Solo para rutas de firma
+        source.registerCorsConfiguration("/temp_certificados/**", config); // Para descarga de PDF
+        source.registerCorsConfiguration("/**", config); // Para el resto de la API
 
         return new CorsFilter(source);
     }

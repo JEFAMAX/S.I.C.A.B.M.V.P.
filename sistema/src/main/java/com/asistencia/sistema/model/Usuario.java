@@ -37,6 +37,7 @@ public class Usuario {
     // NUEVOS CAMPOS PARA CERTIFICACIÓN
     private String carrera;
     private String universidad;
+    private String sexo; // 'M' o 'F'
 
     @Enumerated(EnumType.STRING)
     private Rol rol;
@@ -60,4 +61,8 @@ public class Usuario {
     // Validaciones operador y jefe
     private boolean validadoOperador = false;
     private boolean validadoJefe = false;
+
+    // NUEVOS CAMPOS PARA INFORMES DE VALIDACIÓN
+    private String informeOperador;   // INF-2026-0003 (operador)
+    private String informeJefe;       // INF-2026-0005 (jefe de oficina)
 }

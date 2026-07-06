@@ -39,7 +39,11 @@ public class CertificadosEmitidos {
     @Column(nullable = false, length = 20)
     private String numeroInforme;
 
-    // Opcional: referencia secundaria (por ahora igual al informe principal)
     @Column(length = 20)
     private String numeroInformeSecundario;
+
+    // NUEVOS CAMPOS
+    private String estadoFirma = "PENDIENTE_FIRMA"; // PENDIENTE_FIRMA, FIRMADO, ERROR_FIRMA
+    private String hashSha256;
+    private String rutaPdfFirmado;
 }

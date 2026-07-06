@@ -117,11 +117,58 @@
     async function validarOperador() {
         const dni = document.getElementById('dniValidar').value.trim();
         if (!dni) return;
+
         const res = await fetch(`/sicabmvp/api/operador/validar-practicas/${dni}`, { method: 'POST' });
         const msg = await res.text();
-        document.getElementById('resultadoValidacion').innerHTML = res.ok
-            ? `<div class="alerta alerta-exito">${msg}</div>`
-            : `<div class="alerta alerta-error">${msg}</div>`;
+
+        if (res.ok) {
+            mostrarModalInformeOperador(dni, msg);
+        } else {
+            document.getElementById('resultadoValidacion').innerHTML =
+                `<div class="alerta alerta-error">${msg}</div>`;
+        }
+    }
+
+    function mostrarModalInformeOperador(dni, mensajeExito) {
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay';
+        overlay.innerHTML = `
+            <div class="modal-card">
+                <i class="bi bi-journal-text text-success" style="font-size:3rem;"></i>
+                <h5 class="mt-3">Validación exitosa</h5>
+                <p class="text-muted">${mensajeExito}</p>
+                <p>Ingrese el número de informe del operador:</p>
+                <input type="text" id="informeOperador" class="form-control mb-3" placeholder="Ej: INF-2026-0003" required>
+                <div class="d-flex justify-content-center gap-2">
+                    <button class="btn btn-success" id="btnGuardarInforme">Guardar informe</button>
+                    <button class="btn btn-outline-danger" id="btnCancelarInforme">Omitir</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+
+        document.getElementById('btnGuardarInforme').addEventListener('click', async () => {
+            const informe = document.getElementById('informeOperador').value.trim();
+            if (!informe) {
+                mostrarToast('Debe ingresar un número de informe.', 'Error');
+                return;
+            }
+            document.body.removeChild(overlay);
+            await fetch(`/sicabmvp/api/operador/guardar-informe-operador/${dni}`, {
+                method: 'PUT',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ informeOperador: informe })
+            });
+            document.getElementById('resultadoValidacion').innerHTML =
+                `<div class="alerta alerta-exito">Validación registrada con informe ${informe}.</div>`;
+            mostrarToast('Informe guardado correctamente.', 'Éxito');
+        });
+
+        document.getElementById('btnCancelarInforme').addEventListener('click', () => {
+            document.body.removeChild(overlay);
+            document.getElementById('resultadoValidacion').innerHTML =
+                `<div class="alerta alerta-exito">Validación registrada (sin informe).</div>`;
+        });
     }
 </script>
 </body>

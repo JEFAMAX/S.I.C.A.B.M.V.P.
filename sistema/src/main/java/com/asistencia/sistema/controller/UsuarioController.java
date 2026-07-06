@@ -18,7 +18,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.transaction.annotation.Transactional;
-
+import org.springframework.beans.factory.annotation.Value;
 import jakarta.persistence.EntityManager;
 
 import java.io.ByteArrayOutputStream;
@@ -61,6 +61,8 @@ public class UsuarioController {
     // NUEVAS INYECCIONES PARA CERTIFICADOS
     @Autowired private CertificadoService certificadoService;
     @Autowired private CertificadosEmitidosRepository certificadosEmitidosRepository;
+    @Value("${firmaperu.pdf-firmados-dir}")
+    private String pdfFirmadosDir;
     @Autowired private EmailService emailService;
 
     // ========== CREAR USUARIO (admin y rrhh) ==========
@@ -72,6 +74,7 @@ public class UsuarioController {
                     .body("El DNI " + usuario.getDni() + " ya está registrado con el rol " + usuario.getRol() + ".");
         }
         try {
+            // El campo sexo ya viene en el objeto Usuario, se guarda automáticamente
             Usuario nuevo = usuarioService.guardar(usuario);
             return ResponseEntity.ok(nuevo);
         } catch (RuntimeException e) {
@@ -88,6 +91,7 @@ public class UsuarioController {
                     .body("El DNI " + usuario.getDni() + " ya está registrado como Practicante. Si necesita modificar datos, use 'Actualizar Datos Practicante'.");
         }
         usuario.setRol(Rol.PRACTICANTE);
+        // El campo sexo ya viene en el objeto Usuario, se guarda automáticamente
         Usuario nuevo = usuarioService.guardar(usuario);
         return ResponseEntity.ok(nuevo);
     }
@@ -846,6 +850,7 @@ public class UsuarioController {
         resp.put("carrera", user.getCarrera());
         resp.put("universidad", user.getUniversidad());
         resp.put("fechaNacimiento", user.getFechaNacimiento() != null ? user.getFechaNacimiento().toString() : "");
+        resp.put("sexo", user.getSexo());  // NUEVO
         return ResponseEntity.ok(resp);
     }
 
@@ -870,6 +875,8 @@ public class UsuarioController {
                 return ResponseEntity.badRequest().body("Formato de fecha de nacimiento inválido.");
             }
         }
+        // NUEVO: sexo
+        String sexo = (String) body.get("sexo");
 
         String rolSolicitante = SecurityContextHolder.getContext().getAuthentication().getAuthorities()
                 .stream().findFirst().get().getAuthority();
@@ -886,7 +893,10 @@ public class UsuarioController {
             usuario.setCorreo(correo);
             usuario.setCarrera(carrera);
             usuario.setUniversidad(universidad);
-            usuario.setFechaNacimiento(fechaNacimiento); // permite actualizar o limpiar
+            usuario.setFechaNacimiento(fechaNacimiento);
+            if (sexo != null && !sexo.trim().isEmpty()) {
+                usuario.setSexo(sexo.trim());
+            }
             if (areaId != null) {
                 Area area = areaRepository.findById(areaId).orElse(null);
                 usuario.setArea(area);
@@ -953,6 +963,8 @@ public class UsuarioController {
                 return ResponseEntity.badRequest().body("Formato de fecha de nacimiento inválido.");
             }
         }
+        // NUEVO: sexo
+        String sexo = (String) body.get("sexo");
 
         Rol rolObjetivo = nuevoRol != null && !nuevoRol.isEmpty() ? Rol.valueOf(nuevoRol) : null;
         Usuario usuario = null;
@@ -980,9 +992,10 @@ public class UsuarioController {
         boolean mismoRol = nuevoRol != null && nuevoRol.equals(usuario.getRol().name());
         boolean mismaArea = (areaId == null && usuario.getArea() == null) ||
                 (areaId != null && usuario.getArea() != null && areaId.equals(usuario.getArea().getId()));
-        // Verificar si cambió la fecha de nacimiento
         boolean mismaFechaNac = (fechaNacimiento == null && usuario.getFechaNacimiento() == null) ||
                 (fechaNacimiento != null && fechaNacimiento.equals(usuario.getFechaNacimiento()));
+        boolean mismoSexo = (sexo == null && usuario.getSexo() == null) ||
+                (sexo != null && sexo.equals(usuario.getSexo()));
 
         boolean mismasHoras = true;
         if (usuario.getRol() == Rol.PRACTICANTE && horasContrato != null) {
@@ -991,7 +1004,7 @@ public class UsuarioController {
             mismasHoras = Math.abs(actual - horasContrato) < 0.01;
         }
 
-        if (mismoNombre && mismoApellido && mismoCorreo && mismoRol && mismaArea && mismasHoras && mismaFechaNac) {
+        if (mismoNombre && mismoApellido && mismoCorreo && mismoRol && mismaArea && mismasHoras && mismaFechaNac && mismoSexo) {
             return ResponseEntity.badRequest().body("SON LOS MISMOS DATOS, NO ES NECESARIO ACTUALIZAR");
         }
 
@@ -1006,6 +1019,9 @@ public class UsuarioController {
         usuario.setCarrera(carrera);
         usuario.setUniversidad(universidad);
         usuario.setFechaNacimiento(fechaNacimiento);
+        if (sexo != null && !sexo.trim().isEmpty()) {
+            usuario.setSexo(sexo.trim());
+        }
         usuarioRepository.save(usuario);
 
         if (usuario.getRol() == Rol.PRACTICANTE && horasContrato != null) {
@@ -1026,6 +1042,38 @@ public class UsuarioController {
         return ResponseEntity.ok("Datos del usuario actualizados correctamente.");
     }
 
+    // ========== ELIMINAR USUARIO (admin) ==========
+    @DeleteMapping("/admin/eliminar-usuario/{dni}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Map<String, Object>> eliminarUsuario(@PathVariable String dni) {
+        List<Usuario> usuarios = usuarioRepository.findByDni(dni);
+        if (usuarios.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("mensaje", "Usuario no encontrado."));
+        }
+
+        // Verificar si alguno de los roles del usuario tiene certificados emitidos
+        for (Usuario u : usuarios) {
+            if (u.getRol() == Rol.PRACTICANTE) {
+                long certificados = certificadosEmitidosRepository.countByPracticanteDni(u.getDni());
+                if (certificados > 0) {
+                    return ResponseEntity.badRequest().body(Map.of("mensaje",
+                            "El practicante tiene certificados emitidos. No se puede eliminar para preservar los PDF firmados."));
+                }
+            }
+        }
+
+        try {
+            usuarioRepository.deleteAll(usuarios);
+            auditoriaService.registrar(
+                    SecurityContextHolder.getContext().getAuthentication().getName(),
+                    "ELIMINACION USUARIO",
+                    "Usuario eliminado: " + dni
+            );
+            return ResponseEntity.ok(Map.of("mensaje", "Usuario eliminado correctamente."));
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError().body(Map.of("mensaje", "Error al eliminar el usuario."));
+        }
+    }
     // Endpoint para obtener datos de usuario (con opción de filtrar por rol)
     @GetMapping("/usuario/datos/{dni}")
     @PreAuthorize("hasAnyRole('ADMIN','RRHH')")
@@ -1043,6 +1091,7 @@ public class UsuarioController {
             resp.put("carrera", user.getCarrera());
             resp.put("universidad", user.getUniversidad());
             resp.put("fechaNacimiento", user.getFechaNacimiento() != null ? user.getFechaNacimiento().toString() : "");
+            resp.put("sexo", user.getSexo());  // NUEVO
             if (user.getRol() == Rol.PRACTICANTE) {
                 HorarioUsuario horario = horarioUsuarioRepository.findByUsuario(user).orElse(null);
                 resp.put("horasContrato", horario != null ? horario.getHorasContrato() : 360);
@@ -1063,6 +1112,7 @@ public class UsuarioController {
                 resp.put("carrera", user.getCarrera());
                 resp.put("universidad", user.getUniversidad());
                 resp.put("fechaNacimiento", user.getFechaNacimiento() != null ? user.getFechaNacimiento().toString() : "");
+                resp.put("sexo", user.getSexo());  // NUEVO
                 if (user.getRol() == Rol.PRACTICANTE) {
                     HorarioUsuario horario = horarioUsuarioRepository.findByUsuario(user).orElse(null);
                     resp.put("horasContrato", horario != null ? horario.getHorasContrato() : 360);
@@ -1152,6 +1202,18 @@ public class UsuarioController {
                 }
             }
             datos.put("puedeDescargar", puedeDescargar);
+
+            // Buscar la última emisión para este practicante
+            CertificadosEmitidos ultimaEmision = certificadosEmitidosRepository
+                    .findTopByPracticanteDniOrderByFechaEmisionDesc(p.getDni()).orElse(null);
+            datos.put("emisionId", ultimaEmision != null ? ultimaEmision.getId() : null);
+
+            // Solo mostrar FIRMADO si realmente cumple con los requisitos actuales
+            String estadoFirma = null;
+            if (porcentaje >= 100.0 && p.isValidadoOperador() && p.isValidadoJefe() && ultimaEmision != null) {
+                estadoFirma = ultimaEmision.getEstadoFirma();
+            }
+            datos.put("estadoFirma", estadoFirma);
 
             lista.add(datos);
         }
@@ -1414,6 +1476,24 @@ public class UsuarioController {
         return ResponseEntity.ok("Certificación aprobada correctamente.");
     }
 
+    // ========== GUARDAR INFORME DEL JEFE ==========
+    @PutMapping("/jefe/guardar-informe-jefe/{dni}")
+    @PreAuthorize("hasRole('JEFE')")
+    public ResponseEntity<String> guardarInformeJefe(@PathVariable String dni, @RequestBody Map<String, String> body) {
+        String dniJefe = SecurityContextHolder.getContext().getAuthentication().getName();
+        Usuario p = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
+        if (p == null) return ResponseEntity.badRequest().body("Practicante no encontrado.");
+
+        String informe = body.get("informeJefe");
+        if (informe == null || informe.trim().isEmpty())
+            return ResponseEntity.badRequest().body("Debe proporcionar un número de informe.");
+
+        p.setInformeJefe(informe.trim());
+        usuarioRepository.save(p);
+        auditoriaService.registrar(dniJefe, "INFORME JEFE", "Informe del jefe para " + dni + ": " + informe);
+        return ResponseEntity.ok("Informe del jefe guardado correctamente.");
+    }
+
     // ========== VALIDACIÓN OPERADOR ==========
     @PostMapping("/operador/validar-practicas/{dni}")
     @PreAuthorize("hasRole('OPERADOR')")
@@ -1433,6 +1513,24 @@ public class UsuarioController {
         usuarioRepository.save(p);
         auditoriaService.registrar(dniOperador, "VALIDACION OPERADOR", "Validó prácticas de " + dni);
         return ResponseEntity.ok("Validación registrada.");
+    }
+
+    // ========== GUARDAR INFORME DEL OPERADOR ==========
+    @PutMapping("/operador/guardar-informe-operador/{dni}")
+    @PreAuthorize("hasRole('OPERADOR')")
+    public ResponseEntity<String> guardarInformeOperador(@PathVariable String dni, @RequestBody Map<String, String> body) {
+        String dniOperador = SecurityContextHolder.getContext().getAuthentication().getName();
+        Usuario p = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
+        if (p == null) return ResponseEntity.badRequest().body("Practicante no encontrado.");
+
+        String informe = body.get("informeOperador");
+        if (informe == null || informe.trim().isEmpty())
+            return ResponseEntity.badRequest().body("Debe proporcionar un número de informe.");
+
+        p.setInformeOperador(informe.trim());
+        usuarioRepository.save(p);
+        auditoriaService.registrar(dniOperador, "INFORME OPERADOR", "Informe del operador para " + dni + ": " + informe);
+        return ResponseEntity.ok("Informe del operador guardado correctamente.");
     }
 
     // ========== VALIDACIÓN RRHH ==========
@@ -1462,11 +1560,11 @@ public class UsuarioController {
         return ResponseEntity.ok("Certificación validada. Ahora puede generar el certificado.");
     }
 
-    // ========== EMISIÓN Y ENVÍO DE CERTIFICADO ==========
+    // ========== EMISIÓN Y ENVÍO DE CERTIFICADO (PRE-FIRMA) ==========
     @PostMapping("/rrhh/emitir-certificado/{dni}")
     @PreAuthorize("hasRole('RRHH')")
     @Transactional
-    public ResponseEntity<?> emitirCertificado(@PathVariable String dni) {
+    public ResponseEntity<?> emitirCertificado(@PathVariable String dni, HttpServletRequest request) {
         String dniRRHH = SecurityContextHolder.getContext().getAuthentication().getName();
         Usuario rrhhUser = usuarioRepository.findByDniAndRol(dniRRHH, Rol.RRHH).orElse(null);
         if (rrhhUser == null) return ResponseEntity.badRequest().body("RRHH no encontrado.");
@@ -1502,8 +1600,12 @@ public class UsuarioController {
         int anioActual = LocalDate.now().getYear();
         int siguienteNumero = certificadosEmitidosRepository.getMaxNumeroByAnio(anioActual) + 1;
         String numeroCertificado = anioActual + "-" + String.format("%04d", siguienteNumero);
-        String numeroInforme = "INF-" + anioActual + "-" + String.format("%04d", siguienteNumero);
-        String numeroInformeSecundario = numeroInforme; // Mismo que el principal
+
+        // Usar los informes guardados por el operador y el jefe; si no existen, usar el generado automáticamente
+        String numeroInforme = p.getInformeOperador() != null ? p.getInformeOperador()
+                : "INF-" + anioActual + "-" + String.format("%04d", siguienteNumero);
+        String numeroInformeSecundario = p.getInformeJefe() != null ? p.getInformeJefe()
+                : "INF-" + anioActual + "-" + String.format("%04d", siguienteNumero);
 
         // Marcar certificado como aprobado si no lo estaba
         if (!p.isCertificadoAprobado()) {
@@ -1512,13 +1614,18 @@ public class UsuarioController {
             usuarioRepository.save(p);
         }
 
-        // Generar PDF
+        // Generar PDF con horas reales acumuladas
         byte[] pdfBytes = certificadoService.generarCertificadoPDF(
                 p, rrhhUser, numeroCertificado, numeroInforme, numeroInformeSecundario,
-                fechaInicio, fechaFin
+                fechaInicio, fechaFin, horasAcum
         );
 
-        // Registrar emisión
+        // Guardar PDF temporal dentro de la propia aplicación (donde Tomcat siempre tiene acceso)
+        String appPath = request.getServletContext().getRealPath("/");
+        java.io.File carpetaTemp = new java.io.File(appPath, "temp_certificados");
+        if (!carpetaTemp.exists()) carpetaTemp.mkdirs();
+
+        // Registrar emisión con estado PENDIENTE_FIRMA (primero, para obtener el ID)
         CertificadosEmitidos emision = new CertificadosEmitidos();
         emision.setAnio(anioActual);
         emision.setNumero(siguienteNumero);
@@ -1528,42 +1635,66 @@ public class UsuarioController {
         emision.setNumeroCertificado(numeroCertificado);
         emision.setNumeroInforme(numeroInforme);
         emision.setNumeroInformeSecundario(numeroInformeSecundario);
+        emision.setEstadoFirma("PENDIENTE_FIRMA");
         certificadosEmitidosRepository.save(emision);
 
-        // Enviar correo
-        String nombreAdjunto = "Certificado_" + numeroCertificado.replace("-", "_") + ".pdf";
-        String cuerpo = "Estimado/a " + p.getNombre() + ",\n\n"
-                + "Adjuntamos su certificado de prácticas emitido por la Municipalidad Distrital de La Victoria.\n\n"
-                + "Número de certificado: " + numeroCertificado + "\n"
-                + "Fecha de emisión: " + LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) + "\n\n"
-                + "Atentamente,\nUnidad de Recursos Humanos";
-
-        emailService.enviarCorreoConAdjunto(
-                p.getCorreo(),
-                "Certificado de Prácticas - Municipalidad Distrital de La Victoria",
-                cuerpo,
-                pdfBytes,
-                nombreAdjunto,
-                "munilavictoriachiclayo@zohomail.com",  // ← cuenta de Zelada
-                "Unidad de Recursos Humanos"
-        );
-
+        // Ahora SÍ tenemos el ID de la emisión, lo usamos para el nombre del PDF
+        String nombrePdf = "temp_" + dni + "_" + emision.getId() + ".pdf";
+        java.io.File archivoTemp = new java.io.File(carpetaTemp, nombrePdf);
+        try (java.io.FileOutputStream fos = new java.io.FileOutputStream(archivoTemp)) {
+            fos.write(pdfBytes);
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError().body("Error al guardar PDF temporal.");
+        }
         auditoriaService.registrar(dniRRHH, "EMITIR CERTIFICADO",
-                "Emitió certificado " + numeroCertificado + " para " + dni);
+                "Pendiente de firma: " + numeroCertificado + " para " + dni);
 
+        // Devolver URL del PDF temporal para el visor de firma
         Map<String, Object> respuesta = new HashMap<>();
         respuesta.put("success", true);
         respuesta.put("numeroCertificado", numeroCertificado);
-        respuesta.put("mensaje", "Certificado emitido y enviado al correo " + p.getCorreo());
+        respuesta.put("nombrePdf", nombrePdf);
+        respuesta.put("urlPdfTemporal", "/temp_certificados/" + nombrePdf);
+        respuesta.put("emisionId", emision.getId());
+        respuesta.put("mensaje", "PDF generado. Proceda con la firma digital.");
         return ResponseEntity.ok(respuesta);
     }
 
     // ========== CONTAR EMISIONES DE UN PRACTICANTE ==========
-    @GetMapping("/rrhh/contar-emisiones/{dni}")
+    @PostMapping("/rrhh/reenviar-correo/{dni}")
     @PreAuthorize("hasRole('RRHH')")
-    public ResponseEntity<Map<String, Long>> contarEmisiones(@PathVariable String dni) {
-        long count = certificadosEmitidosRepository.countByPracticanteDni(dni);
-        return ResponseEntity.ok(Collections.singletonMap("count", count));
+    public ResponseEntity<Map<String, Object>> reenviarCorreo(@PathVariable String dni, @RequestBody Map<String, Long> body) {
+        Long emisionId = body.get("emisionId");
+        CertificadosEmitidos emision = certificadosEmitidosRepository.findById(emisionId).orElse(null);
+        if (emision == null || emision.getRutaPdfFirmado() == null) {
+            return ResponseEntity.badRequest().body(Map.of("mensaje", "No se encontró el PDF firmado."));
+        }
+        try {
+            java.io.File archivo = new java.io.File(pdfFirmadosDir, emision.getRutaPdfFirmado());
+            byte[] pdfFirmadoBytes = java.nio.file.Files.readAllBytes(archivo.toPath());
+            Usuario p = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
+            if (p == null) return ResponseEntity.badRequest().body(Map.of("mensaje", "Practicante no encontrado."));
+
+            String nombreAdjunto = "Certificado_" + emision.getNumeroCertificado().replace("-", "_") + "_FIRMADO.pdf";
+            String cuerpo = "Estimado/a " + p.getNombre() + ",\n\n"
+                    + "Adjuntamos su certificado de prácticas firmado digitalmente.\n\n"
+                    + "Número de certificado: " + emision.getNumeroCertificado() + "\n"
+                    + "Fecha de emisión: " + LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) + "\n\n"
+                    + "Atentamente,\nUnidad de Recursos Humanos";
+
+            emailService.enviarCorreoConAdjunto(
+                    p.getCorreo(),
+                    "Certificado de Prácticas - Municipalidad Distrital de La Victoria",
+                    cuerpo,
+                    pdfFirmadoBytes,
+                    nombreAdjunto,
+                    "munilavictoriachiclayo@zohomail.com",
+                    "Unidad de Recursos Humanos"
+            );
+            return ResponseEntity.ok(Map.of("mensaje", "Correo enviado exitosamente."));
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError().body(Map.of("mensaje", "Error al enviar el correo."));
+        }
     }
 
     // ========== MÉTODO AUXILIAR ==========

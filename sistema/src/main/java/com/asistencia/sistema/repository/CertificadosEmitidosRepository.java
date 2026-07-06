@@ -12,4 +12,6 @@ public interface CertificadosEmitidosRepository extends JpaRepository<Certificad
     int getMaxNumeroByAnio(@Param("anio") int anio);
 
     long countByPracticanteDni(String dni);
+
+    Optional<CertificadosEmitidos> findTopByPracticanteDniOrderByFechaEmisionDesc(String dni);
 }

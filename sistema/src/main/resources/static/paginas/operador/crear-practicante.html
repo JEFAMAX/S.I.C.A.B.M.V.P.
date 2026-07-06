@@ -65,7 +65,14 @@
                             <label class="form-label">Fecha de Nacimiento</label>
                             <input type="date" class="form-control" id="fechaNacimiento">
                         </div>
-                        <!-- NUEVOS CAMPOS OBLIGATORIOS PARA PRACTICANTE -->
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Sexo</label>
+                            <select class="form-control" id="sexo" required>
+                                <option value="">Seleccionar...</option>
+                                <option value="M">Masculino</option>
+                                <option value="F">Femenino</option>
+                            </select>
+                        </div>
                         <div class="col-md-6 mb-3">
                             <label class="form-label">Carrera</label>
                             <input type="text" class="form-control" id="carrera" required>
@@ -135,7 +142,8 @@
             password: document.getElementById('password').value.trim(),
             areaId: areaId,
             carrera: document.getElementById('carrera').value.trim(),
-            universidad: document.getElementById('universidad').value.trim()
+            universidad: document.getElementById('universidad').value.trim(),
+            sexo: document.getElementById('sexo').value
         };
         for (const [campo, valor] of Object.entries(campos)) {
             if (!valor) {
@@ -151,6 +159,7 @@
             apellido: campos.apellido,
             password: campos.password,
             fechaNacimiento: document.getElementById('fechaNacimiento').value || null,
+            sexo: campos.sexo,
             area: areaId ? { id: parseInt(areaId) } : null,
             carrera: campos.carrera,
             universidad: campos.universidad

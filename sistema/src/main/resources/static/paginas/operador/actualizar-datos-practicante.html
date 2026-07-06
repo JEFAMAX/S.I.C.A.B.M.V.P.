@@ -48,6 +48,14 @@
                                 <input type="date" class="form-control form-control-lg" id="fechaNacimiento">
                             </div>
                             <div class="col-md-6 mb-3">
+                                <label class="form-label">Sexo</label>
+                                <select class="form-control form-control-lg" id="sexo">
+                                    <option value="">Seleccionar...</option>
+                                    <option value="M">Masculino</option>
+                                    <option value="F">Femenino</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6 mb-3">
                                 <label class="form-label">Área</label>
                                 <select class="form-select form-select-lg" id="areaId"></select>
                             </div>
@@ -109,6 +117,7 @@
             document.getElementById('fechaNacimiento').value = data.fechaNacimiento || '';
             document.getElementById('carrera').value = data.carrera || '';
             document.getElementById('universidad').value = data.universidad || '';
+            document.getElementById('sexo').value = data.sexo || '';
             document.getElementById('formularioEdicion').style.display = 'block';
             dniActual = dni;
         } catch(e) {
@@ -128,7 +137,8 @@
             horasContrato: document.getElementById('horasContrato').value,
             fechaNacimiento: document.getElementById('fechaNacimiento').value || null,
             carrera: document.getElementById('carrera').value,
-            universidad: document.getElementById('universidad').value
+            universidad: document.getElementById('universidad').value,
+            sexo: document.getElementById('sexo').value
         };
         const res = await fetch('/sicabmvp/api/actualizar-practicante', {
             method: 'PUT',

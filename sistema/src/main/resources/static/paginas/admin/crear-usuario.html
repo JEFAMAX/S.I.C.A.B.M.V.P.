@@ -6,7 +6,6 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
-    <!-- CSS institucional agregado -->
     <link rel="stylesheet" href="/sicabmvp/css/estilo.css">
 </head>
 <body>
@@ -75,7 +74,15 @@
                             <label class="form-label">Fecha de Nacimiento</label>
                             <input type="date" class="form-control" id="fechaNacimiento">
                         </div>
-                        <!-- CAMPOS DE CARRERA Y UNIVERSIDAD (se ocultan si no es PRACTICANTE) -->
+                        <!-- CAMBIO: valores "Masculino" y "Femenino" para coincidir con backend -->
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Sexo</label>
+                            <select class="form-control" id="sexo">
+                                <option value="">Seleccionar...</option>
+                                <option value="Masculino">Masculino</option>
+                                <option value="Femenino">Femenino</option>
+                            </select>
+                        </div>
                         <div class="col-md-6 mb-3" id="carrera-contenedor">
                             <label class="form-label">Carrera</label>
                             <input type="text" class="form-control" id="carrera">
@@ -98,7 +105,6 @@
     cargarSidebar('menu', window.usuarioActual.rol);
     cargarAreas();
 
-    // Mostrar/ocultar campos de carrera/universidad según el rol
     function toggleCarreraUniversidad() {
         const rol = document.getElementById('rol').value;
         const esPracticante = rol === 'PRACTICANTE';
@@ -106,7 +112,7 @@
         document.getElementById('universidad-contenedor').style.display = esPracticante ? 'block' : 'none';
     }
     document.getElementById('rol').addEventListener('change', toggleCarreraUniversidad);
-    toggleCarreraUniversidad(); // ejecutar al cargar
+    toggleCarreraUniversidad();
 
     function cambiarTipoDocumento() {
         const tipo = document.getElementById('tipoDocumento').value;
@@ -157,6 +163,7 @@
             password: document.getElementById('password').value,
             rol: document.getElementById('rol').value,
             fechaNacimiento: document.getElementById('fechaNacimiento').value || null,
+            sexo: document.getElementById('sexo').value,
             area: areaId ? { id: parseInt(areaId) } : null,
             carrera: document.getElementById('carrera').value,
             universidad: document.getElementById('universidad').value
@@ -174,7 +181,7 @@
                 resultDiv.innerHTML = `<div class="alerta alerta-exito">Usuario creado exitosamente. ID: ${data.id}. Se limpiará el formulario en 5 segundos.</div>`;
                 setTimeout(() => {
                     document.getElementById('formCrearUsuario').reset();
-                    toggleCarreraUniversidad(); // actualizar visibilidad después de reset
+                    toggleCarreraUniversidad();
                     resultDiv.innerHTML = '';
                 }, 5000);
             } else {
