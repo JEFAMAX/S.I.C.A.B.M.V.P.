@@ -46,4 +46,5 @@ public class CertificadosEmitidos {
     private String estadoFirma = "PENDIENTE_FIRMA"; // PENDIENTE_FIRMA, FIRMADO, ERROR_FIRMA
     private String hashSha256;
     private String rutaPdfFirmado;
+    private Boolean correoEnviado; // null = aún no se intentó, true = enviado OK, false = falló el envío
 }

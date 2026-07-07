@@ -18,8 +18,9 @@ public class EmailService {
 
     /**
      * Envía un correo simple (texto plano) usando la cuenta por defecto.
+     * @return true si el envío se completó sin excepciones, false si falló.
      */
-    public void enviarCorreo(String destinatario, String asunto, String mensaje) {
+    public boolean enviarCorreo(String destinatario, String asunto, String mensaje) {
         try {
             SimpleMailMessage email = new SimpleMailMessage();
             email.setFrom("munilavictoriachiclayo@zohomail.com"); // ← Debe coincidir con spring.mail.username
@@ -28,18 +29,21 @@ public class EmailService {
             email.setText(mensaje);
             mailSender.send(email);
             System.out.println("✅ CORREO ENVIADO EXITOSAMENTE a: " + destinatario);
+            return true;
         } catch (Exception e) {
             System.err.println("❌ ERROR AL ENVIAR CORREO a " + destinatario + ": " + e.getMessage());
             e.printStackTrace();
+            return false;
         }
     }
 
     /**
      * Envía un correo con un archivo PDF adjunto, usando un remitente personalizado.
+     * @return true si el envío se completó sin excepciones, false si falló.
      */
-    public void enviarCorreoConAdjunto(String destinatario, String asunto, String mensaje,
-                                       byte[] adjunto, String nombreAdjunto,
-                                       String fromEmail, String fromName) {
+    public boolean enviarCorreoConAdjunto(String destinatario, String asunto, String mensaje,
+                                          byte[] adjunto, String nombreAdjunto,
+                                          String fromEmail, String fromName) {
         try {
             MimeMessagePreparator preparator = mimeMessage -> {
                 MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, true, "UTF-8");
@@ -51,9 +55,11 @@ public class EmailService {
             };
             mailSender.send(preparator);
             System.out.println("✅ CORREO CON CERTIFICADO ENVIADO a: " + destinatario);
+            return true;
         } catch (Exception e) {
             System.err.println("❌ ERROR AL ENVIAR CORREO CON CERTIFICADO a " + destinatario + ": " + e.getMessage());
             e.printStackTrace();
+            return false;
         }
     }
 }

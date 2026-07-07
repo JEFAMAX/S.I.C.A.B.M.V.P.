@@ -6,7 +6,6 @@ import com.asistencia.sistema.repository.CertificadosEmitidosRepository;
 import com.asistencia.sistema.repository.UsuarioRepository;
 import com.asistencia.sistema.service.EmailService;
 import com.asistencia.sistema.service.FirmaPeruTokenService;
-import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.Part;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,9 +39,6 @@ public class FirmaPeruController {
     @Autowired
     private EmailService emailService;
 
-    @Autowired
-    private ServletContext servletContext;
-
     @Value("${firmaperu.base-url}")
     private String appBaseUrl;
 
@@ -57,10 +53,30 @@ public class FirmaPeruController {
 
     private final Map<String, Long> tokenMap = new java.util.concurrent.ConcurrentHashMap<>();
 
+    // Token de correlación válido durante toda la sesión de firma (protege upload/descargar-temp)
+    private final Map<Long, DocToken> docTokenMap = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static class DocToken {
+        final String valor;
+        final java.time.Instant expiracion;
+        DocToken(String valor, java.time.Instant expiracion) {
+            this.valor = valor;
+            this.expiracion = expiracion;
+        }
+        boolean esValido(String candidato) {
+            return valor.equals(candidato) && java.time.Instant.now().isBefore(expiracion);
+        }
+    }
+
     @PostMapping("/iniciar/{emisionId}")
     public ResponseEntity<Map<String, String>> iniciarFirma(@PathVariable Long emisionId) {
         String token = UUID.randomUUID().toString();
         tokenMap.put(token, emisionId);
+
+        // Token de sesión de firma, válido 30 minutos, para proteger upload/descargar-temp
+        String docToken = UUID.randomUUID().toString();
+        docTokenMap.put(emisionId, new DocToken(docToken, java.time.Instant.now().plusSeconds(1800)));
+
         Map<String, String> response = Map.of("token", token);
         return ResponseEntity.ok(response);
     }
@@ -78,13 +94,18 @@ public class FirmaPeruController {
                 return ResponseEntity.badRequest().body("Emisión no encontrada");
             }
 
+            DocToken docToken = docTokenMap.get(emisionId);
+            if (docToken == null || java.time.Instant.now().isAfter(docToken.expiracion)) {
+                return ResponseEntity.badRequest().body("Sesión de firma expirada. Vuelva a iniciar el proceso.");
+            }
+
             String jwt = tokenService.obtenerToken();
 
             String json = "{"
                     + "\"signatureFormat\":\"PAdES\","
                     + "\"signatureLevel\":\"B\","
                     + "\"signaturePackaging\":\"enveloped\","
-                    + "\"documentToSign\":\"" + sicabBaseUrl + "/api/firmaperu/descargar-temp/" + emisionId + "\","
+                    + "\"documentToSign\":\"" + sicabBaseUrl + "/api/firmaperu/descargar-temp/" + emisionId + "?token=" + docToken.valor + "\","
                     + "\"certificateFilter\":\".*\","
                     + "\"webTsa\":\"\","
                     + "\"userTsa\":\"\","
@@ -102,7 +123,7 @@ public class FirmaPeruController {
                     + "\"stampPage\":1,"
                     + "\"positionx\":215,"
                     + "\"positiony\":513,"
-                    + "\"uploadDocumentSigned\":\"" + sicabBaseUrl + "/api/firmaperu/upload/" + emisionId + "\","
+                    + "\"uploadDocumentSigned\":\"" + sicabBaseUrl + "/api/firmaperu/upload/" + emisionId + "?token=" + docToken.valor + "\","
                     + "\"certificationSignature\":false,"
                     + "\"token\":\"" + jwt + "\""
                     + "}";
@@ -115,7 +136,13 @@ public class FirmaPeruController {
     }
 
     @GetMapping("/descargar-temp/{emisionId}")
-    public ResponseEntity<byte[]> descargarPdfTemporal(@PathVariable Long emisionId) {
+    public ResponseEntity<byte[]> descargarPdfTemporal(@PathVariable Long emisionId,
+                                                       @RequestParam("token") String token) {
+        DocToken docToken = docTokenMap.get(emisionId);
+        if (docToken == null || !docToken.esValido(token)) {
+            return ResponseEntity.status(org.springframework.http.HttpStatus.FORBIDDEN).build();
+        }
+
         CertificadosEmitidos emision = certificadosEmitidosRepository.findById(emisionId).orElse(null);
         if (emision == null) {
             return ResponseEntity.notFound().build();
@@ -123,9 +150,9 @@ public class FirmaPeruController {
         String dni = emision.getPracticante().getDni();
         String nombreArchivo = "temp_" + dni + "_" + emision.getId() + ".pdf";
 
-        // Buscar en la carpeta temp_certificados dentro de la aplicación
-        String appPath = servletContext.getRealPath("/");
-        File archivo = new File(appPath, "temp_certificados" + File.separator + nombreArchivo);
+        // Usar la misma ruta absoluta que en emitirCertificado
+        File carpetaTemp = new File(pdfDir, "temp_certificados");
+        File archivo = new File(carpetaTemp, nombreArchivo);
         if (!archivo.exists()) {
             return ResponseEntity.notFound().build();
         }
@@ -140,8 +167,15 @@ public class FirmaPeruController {
     }
 
     @PostMapping("/upload/{emisionId}")
-    public ResponseEntity<String> uploadPdfFirmado(@PathVariable Long emisionId, HttpServletRequest request) {
+    public ResponseEntity<String> uploadPdfFirmado(@PathVariable Long emisionId,
+                                                   @RequestParam("token") String token,
+                                                   HttpServletRequest request) {
         try {
+            DocToken docToken = docTokenMap.get(emisionId);
+            if (docToken == null || !docToken.esValido(token)) {
+                return ResponseEntity.status(org.springframework.http.HttpStatus.FORBIDDEN).body("Token inválido o expirado");
+            }
+
             CertificadosEmitidos emision = certificadosEmitidosRepository.findById(emisionId).orElse(null);
             if (emision == null) {
                 return ResponseEntity.badRequest().body("Emisión no encontrada");
@@ -166,29 +200,47 @@ public class FirmaPeruController {
                 Files.copy(is, destino.toPath(), StandardCopyOption.REPLACE_EXISTING);
             }
 
+            // 1) Persistir SIEMPRE que el PDF firmado ya quedó guardado en disco,
+// ANTES de intentar el envío de correo. Así, si el correo falla o truena,
+// el certificado ya queda registrado como FIRMADO en BD.
             emision.setRutaPdfFirmado(nombreFinal);
             emision.setEstadoFirma("FIRMADO");
             certificadosEmitidosRepository.save(emision);
 
+// El token de correlación ya cumplió su función en cuanto el PDF quedó
+// guardado; no debe depender del resultado del correo.
+            docTokenMap.remove(emisionId);
+
+// 2) Intentar el envío de correo de forma aislada: si falla (devuelve false
+// o lanza excepción), no debe tumbar la respuesta ni afectar lo ya guardado.
             Usuario practicante = emision.getPracticante();
-            byte[] pdfFirmadoBytes = Files.readAllBytes(destino.toPath());
+            boolean correoEnviado;
+            try {
+                byte[] pdfFirmadoBytes = Files.readAllBytes(destino.toPath());
+                String nombreAdjunto = "Certificado_" + emision.getNumeroCertificado().replace("-", "_") + "_FIRMADO.pdf";
+                String cuerpo = "Estimado/a " + practicante.getNombre() + ",\n\n"
+                        + "Adjuntamos su certificado de prácticas firmado digitalmente.\n\n"
+                        + "Número de certificado: " + emision.getNumeroCertificado() + "\n"
+                        + "Fecha de emisión: " + LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) + "\n\n"
+                        + "Atentamente,\nUnidad de Recursos Humanos";
 
-            String nombreAdjunto = "Certificado_" + emision.getNumeroCertificado().replace("-", "_") + "_FIRMADO.pdf";
-            String cuerpo = "Estimado/a " + practicante.getNombre() + ",\n\n"
-                    + "Adjuntamos su certificado de prácticas firmado digitalmente.\n\n"
-                    + "Número de certificado: " + emision.getNumeroCertificado() + "\n"
-                    + "Fecha de emisión: " + LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) + "\n\n"
-                    + "Atentamente,\nUnidad de Recursos Humanos";
+                correoEnviado = emailService.enviarCorreoConAdjunto(
+                        practicante.getCorreo(),
+                        "Certificado de Prácticas - Municipalidad Distrital de La Victoria",
+                        cuerpo,
+                        pdfFirmadoBytes,
+                        nombreAdjunto,
+                        "munilavictoriachiclayo@zohomail.com",
+                        "Unidad de Recursos Humanos"
+                );
+            } catch (Exception mailEx) {
+                System.err.println("Error al enviar correo del certificado firmado (emisionId=" + emisionId + "): " + mailEx.getMessage());
+                mailEx.printStackTrace();
+                correoEnviado = false;
+            }
 
-            emailService.enviarCorreoConAdjunto(
-                    practicante.getCorreo(),
-                    "Certificado de Prácticas - Municipalidad Distrital de La Victoria",
-                    cuerpo,
-                    pdfFirmadoBytes,
-                    nombreAdjunto,
-                    "munilavictoriachiclayo@zohomail.com",
-                    "Unidad de Recursos Humanos"
-            );
+            emision.setCorreoEnviado(correoEnviado);
+            certificadosEmitidosRepository.save(emision);
 
             return ResponseEntity.ok("OK");
         } catch (Exception e) {

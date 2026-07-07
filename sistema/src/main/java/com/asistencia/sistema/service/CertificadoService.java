@@ -12,7 +12,7 @@ import com.itextpdf.layout.element.Paragraph;
 import com.itextpdf.layout.element.Text;
 import com.itextpdf.layout.properties.TextAlignment;
 import com.itextpdf.io.image.ImageDataFactory;
-
+import java.io.InputStream;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayOutputStream;
@@ -43,7 +43,12 @@ public class CertificadoService {
 
             // ========== ENCABEZADO ==========
             try {
-                Image logo = new Image(ImageDataFactory.create("classpath:static/img/logo.png"));
+                byte[] logoBytes;
+                try (InputStream is = getClass().getClassLoader().getResourceAsStream("static/img/logo.png")) {
+                    if (is == null) throw new java.io.FileNotFoundException("logo.png no encontrado en el classpath");
+                    logoBytes = is.readAllBytes();
+                }
+                Image logo = new Image(ImageDataFactory.create(logoBytes));
                 logo.scaleToFit(60, 60);
                 logo.setFixedPosition(55, pdf.getDefaultPageSize().getTop() - 90);
                 doc.add(logo);

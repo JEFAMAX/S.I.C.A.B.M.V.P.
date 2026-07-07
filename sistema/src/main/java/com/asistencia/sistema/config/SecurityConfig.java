@@ -28,15 +28,20 @@ public class SecurityConfig {
                         // 3. Endpoints públicos del backend
                         .requestMatchers("/api/login", "/api/registro", "/api/recuperar", "/api/estado-solicitud/**", "/api/cambiar-password").permitAll()
 
-                        // 4. Rutas públicas para Firma Perú y archivos temporales
+                        // 4. Rutas públicas para Firma Perú (llamadas por el servicio externo, sin sesión)
                         .requestMatchers(
                                 "/temp_certificados/**",
                                 "/pdf_firmados/**",
                                 "/api/firmaperu/param",
                                 "/api/firmaperu/upload/**",
-                                "/api/firmaperu/iniciar/**",
-                                "/api/firmaperu/descargar-temp/**"   // NUEVO: endpoint de descarga temporal
+                                "/api/firmaperu/descargar-temp/**"
                         ).permitAll()
+
+                        // 4b. Rutas de Firma Perú que SÍ requieren sesión (las inicia el propio RRHH desde el navegador)
+                        .requestMatchers(
+                                "/api/firmaperu/iniciar/**",
+                                "/api/firmaperu/descargar/**"
+                        ).hasRole("RRHH")
 
                         // 5. Páginas exclusivas por rol
                         .requestMatchers("/paginas/admin/**").hasRole("ADMIN")

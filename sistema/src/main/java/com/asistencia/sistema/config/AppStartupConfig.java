@@ -28,7 +28,7 @@ public class AppStartupConfig {
 
     @EventListener(ApplicationReadyEvent.class)
     public void crearDirectorios() {
-        // 1. Carpeta de PDF temporales sin firma (temp_certificados)
+        // 1. Carpeta de PDF temporales sin firma (temp_certificados) – ruta antigua, aún por compatibilidad
         String realPath = servletContext.getRealPath("/");
         File tempDir = Paths.get(realPath, "temp_certificados").toFile();
         crearCarpeta(tempDir);
@@ -37,7 +37,11 @@ public class AppStartupConfig {
         File pdfDirFile = new File(pdfDir);
         crearCarpeta(pdfDirFile);
 
-        // 3. Carpeta de PDF firmados
+        // 3. Subcarpeta para los PDF temporales usados en la firma
+        File tempCertDir = new File(pdfDirFile, "temp_certificados");
+        crearCarpeta(tempCertDir);
+
+        // 4. Carpeta de PDF firmados
         File firmadosDir = new File(pdfFirmadosDir);
         crearCarpeta(firmadosDir);
     }

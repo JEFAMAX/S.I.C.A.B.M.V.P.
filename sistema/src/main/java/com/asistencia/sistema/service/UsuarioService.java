@@ -51,7 +51,7 @@ public class UsuarioService {
         if (!request.getPassword().equals(request.getConfirmarPassword())) {
             throw new RuntimeException("Las contraseñas no coinciden.");
         }
-        if (!request.getCorreo().contains("@")) {
+        if (request.getCorreo() == null || !request.getCorreo().contains("@")) {
             throw new RuntimeException("El correo no es válido.");
         }
 

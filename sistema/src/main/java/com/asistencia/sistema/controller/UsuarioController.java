@@ -63,6 +63,8 @@ public class UsuarioController {
     @Autowired private CertificadosEmitidosRepository certificadosEmitidosRepository;
     @Value("${firmaperu.pdf-firmados-dir}")
     private String pdfFirmadosDir;
+    @Value("${firmaperu.pdf-dir}")
+    private String pdfDir;
     @Autowired private EmailService emailService;
 
     // ========== CREAR USUARIO (admin y rrhh) ==========
@@ -397,11 +399,8 @@ public class UsuarioController {
         Usuario user = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
         if (user == null) return ResponseEntity.badRequest().body("Usuario no encontrado.");
 
-        HorarioUsuario horario = horarioUsuarioRepository.findByUsuario(user).orElse(null);
-        double horasTotal = (horario != null && horario.getHorasContrato() != null) ? horario.getHorasContrato() : 360;
-        Double horasAcumuladas = registroRepo.sumHorasTrabajadas(dni);
-        if (horasAcumuladas == null) horasAcumuladas = 0.0;
-        if (horasAcumuladas >= horasTotal) {
+        AsistenciaService.ProgresoPracticante progreso = asistenciaService.calcularProgreso(user);
+        if (progreso.isCompleto()) {
             return ResponseEntity.badRequest()
                     .body("¡Usted ya ha completado su proceso de prácticas! Ya no es necesaria la marcación.");
         }
@@ -614,7 +613,7 @@ public class UsuarioController {
         }
 
         int total = practicantes.size();
-        int desde = pagina * 5;
+        int desde = Math.min(pagina * 5, total);
         int hasta = Math.min(desde + 5, total);
         List<Map<String, String>> paginaActual = practicantes.subList(desde, hasta);
 
@@ -986,9 +985,9 @@ public class UsuarioController {
             }
         }
 
-        boolean mismoNombre = nombre.equals(usuario.getNombre());
-        boolean mismoApellido = apellido.equals(usuario.getApellido());
-        boolean mismoCorreo = correo.equals(usuario.getCorreo());
+        boolean mismoNombre = java.util.Objects.equals(nombre, usuario.getNombre());
+        boolean mismoApellido = java.util.Objects.equals(apellido, usuario.getApellido());
+        boolean mismoCorreo = java.util.Objects.equals(correo, usuario.getCorreo());
         boolean mismoRol = nuevoRol != null && nuevoRol.equals(usuario.getRol().name());
         boolean mismaArea = (areaId == null && usuario.getArea() == null) ||
                 (areaId != null && usuario.getArea() != null && areaId.equals(usuario.getArea().getId()));
@@ -1008,17 +1007,17 @@ public class UsuarioController {
             return ResponseEntity.badRequest().body("SON LOS MISMOS DATOS, NO ES NECESARIO ACTUALIZAR");
         }
 
-        usuario.setNombre(nombre);
-        usuario.setApellido(apellido);
-        usuario.setCorreo(correo);
+        if (nombre != null && !nombre.trim().isEmpty()) usuario.setNombre(nombre);
+        if (apellido != null && !apellido.trim().isEmpty()) usuario.setApellido(apellido);
+        if (correo != null && !correo.trim().isEmpty()) usuario.setCorreo(correo);
         if (nuevoRol != null && !nuevoRol.isEmpty()) usuario.setRol(Rol.valueOf(nuevoRol));
         if (areaId != null) {
             Area area = areaRepository.findById(areaId).orElse(null);
             usuario.setArea(area);
         }
-        usuario.setCarrera(carrera);
-        usuario.setUniversidad(universidad);
-        usuario.setFechaNacimiento(fechaNacimiento);
+        if (carrera != null) usuario.setCarrera(carrera);
+        if (universidad != null) usuario.setUniversidad(universidad);
+        if (fechaNacimientoStr != null && !fechaNacimientoStr.trim().isEmpty()) usuario.setFechaNacimiento(fechaNacimiento);
         if (sexo != null && !sexo.trim().isEmpty()) {
             usuario.setSexo(sexo.trim());
         }
@@ -1129,10 +1128,9 @@ public class UsuarioController {
         Usuario user = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
         if (user == null) return ResponseEntity.badRequest().build();
 
-        HorarioUsuario horario = horarioUsuarioRepository.findByUsuario(user).orElse(null);
-        double horasTotal = (horario != null && horario.getHorasContrato() != null) ? horario.getHorasContrato() : 360;
-        Double horasAcumuladas = registroRepo.sumHorasTrabajadas(dni);
-        if (horasAcumuladas == null) horasAcumuladas = 0.0;
+        AsistenciaService.ProgresoPracticante progreso = asistenciaService.calcularProgreso(user);
+        double horasTotal = progreso.getHorasTotal();
+        double horasAcumuladas = progreso.getHorasAcumuladas();
 
         Map<String, Object> resp = new HashMap<>();
         resp.put("horasTotal", horasTotal);
@@ -1141,7 +1139,7 @@ public class UsuarioController {
         resp.put("certificadoAprobado", user.isCertificadoAprobado());
 
         String personalidad = user.getPersonalidad();
-        int porcentaje = (int) Math.min(100, Math.round((horasAcumuladas / horasTotal) * 100));
+        int porcentaje = (int) progreso.getPorcentaje();
         String mensaje = "";
         if (personalidad == null) personalidad = "";
 
@@ -1166,19 +1164,19 @@ public class UsuarioController {
 
     // ========== PROGRESO DE PRACTICANTES PARA RRHH ==========
     @GetMapping("/rrhh/progreso-practicantes")
+
     @PreAuthorize("hasRole('RRHH')")
     public ResponseEntity<List<Map<String, Object>>> progresoPracticantes() {
         List<Usuario> practicantes = usuarioRepository.findByRol(Rol.PRACTICANTE);
         List<Map<String, Object>> lista = new ArrayList<>();
 
         for (Usuario p : practicantes) {
-            HorarioUsuario horario = horarioUsuarioRepository.findByUsuario(p).orElse(null);
-            double horasTotal = (horario != null && horario.getHorasContrato() != null) ? horario.getHorasContrato() : 360;
-            Double horasAcumuladas = registroRepo.sumHorasTrabajadas(p.getDni());
-            if (horasAcumuladas == null) horasAcumuladas = 0.0;
+            AsistenciaService.ProgresoPracticante progreso = asistenciaService.calcularProgreso(p);
+            double horasTotal = progreso.getHorasTotal();
+            double horasAcumuladas = progreso.getHorasAcumuladas();
             long diasAsistidos = registroRepo.countDiasAsistidos(p.getDni());
 
-            double porcentaje = horasTotal > 0 ? Math.min(100, Math.round((horasAcumuladas / horasTotal) * 100.0)) : 0;
+            double porcentaje = progreso.getPorcentaje();
 
             Map<String, Object> datos = new HashMap<>();
             datos.put("dni", p.getDni());
@@ -1211,9 +1209,24 @@ public class UsuarioController {
             // Solo mostrar FIRMADO si realmente cumple con los requisitos actuales
             String estadoFirma = null;
             if (porcentaje >= 100.0 && p.isValidadoOperador() && p.isValidadoJefe() && ultimaEmision != null) {
-                estadoFirma = ultimaEmision.getEstadoFirma();
+                String estadoActual = ultimaEmision.getEstadoFirma();
+                if ("PENDIENTE_FIRMA".equals(estadoActual)) {
+                    // Verificar que el PDF temporal realmente existe
+                    String nombrePdfTemp = "temp_" + p.getDni() + "_" + ultimaEmision.getId() + ".pdf";
+                    java.io.File archivoTemp = new java.io.File(pdfDir, "temp_certificados" + java.io.File.separator + nombrePdfTemp);
+                    if (!archivoTemp.exists()) {
+                        // El archivo no existe -> ignoramos esta emisión huérfana
+                        estadoFirma = null;
+                        datos.put("emisionId", null); // también ocultamos el ID para que no intente descargar
+                    } else {
+                        estadoFirma = estadoActual;
+                    }
+                } else {
+                    estadoFirma = estadoActual;
+                }
             }
             datos.put("estadoFirma", estadoFirma);
+            datos.put("correoEnviado", ultimaEmision != null ? ultimaEmision.getCorreoEnviado() : null);
 
             lista.add(datos);
         }
@@ -1227,12 +1240,9 @@ public class UsuarioController {
         Usuario p = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
         if (p == null) return ResponseEntity.badRequest().build();
 
-        HorarioUsuario horario = horarioUsuarioRepository.findByUsuario(p).orElse(null);
-        double horasTotal = (horario != null && horario.getHorasContrato() != null) ? horario.getHorasContrato() : 360;
-        Double horasAcum = registroRepo.sumHorasTrabajadas(dni);
-        if (horasAcum == null) horasAcum = 0.0;
-        double porcentaje = horasTotal > 0 ? (horasAcum / horasTotal) * 100 : 0;
-        if (porcentaje < 100.0) return ResponseEntity.badRequest().body("El practicante no ha completado sus horas.".getBytes());
+        AsistenciaService.ProgresoPracticante progreso = asistenciaService.calcularProgreso(p);
+        double horasTotal = progreso.getHorasTotal();
+        if (!progreso.isCompleto()) return ResponseEntity.badRequest().body("El practicante no ha completado sus horas.".getBytes());
 
         Optional<RegistroAsistencia> ultimo = registroRepo.findFirstByUsuarioOrderByFechaHoraDesc(p);
         if (ultimo.isPresent()) {
@@ -1423,11 +1433,9 @@ public class UsuarioController {
         for (Usuario p : practicantes) {
             if (p.getArea() == null || !p.getArea().equals(jefe.getArea())) continue;
 
-            HorarioUsuario horario = horarioUsuarioRepository.findByUsuario(p).orElse(null);
-            double horasTotal = (horario != null && horario.getHorasContrato() != null) ? horario.getHorasContrato() : 360;
-            Double horasAcum = registroRepo.sumHorasTrabajadas(p.getDni());
-            if (horasAcum == null) horasAcum = 0.0;
-            double porcentaje = horasTotal > 0 ? Math.min(100, Math.round((horasAcum / horasTotal) * 100.0)) : 0;
+            AsistenciaService.ProgresoPracticante progreso = asistenciaService.calcularProgreso(p);
+            double horasAcum = progreso.getHorasAcumuladas();
+            double porcentaje = progreso.getPorcentaje();
 
             Map<String, Object> datos = new HashMap<>();
             datos.put("apellidos", p.getApellido());
@@ -1459,10 +1467,7 @@ public class UsuarioController {
         if (!jefe.getArea().equals(practicante.getArea()))
             return ResponseEntity.badRequest().body("El practicante no pertenece a su área.");
 
-        HorarioUsuario horario = horarioUsuarioRepository.findByUsuario(practicante).orElse(null);
-        double horasTotal = (horario != null && horario.getHorasContrato() != null) ? horario.getHorasContrato() : 360;
-        Double horasAcum = registroRepo.sumHorasTrabajadas(dni);
-        if (horasAcum == null || horasAcum < horasTotal)
+        if (!asistenciaService.horasCompletas(practicante))
             return ResponseEntity.badRequest().body("El practicante aún no ha completado sus horas.");
 
         practicante.setValidadoJefe(true);
@@ -1503,10 +1508,7 @@ public class UsuarioController {
         if (p == null)
             return ResponseEntity.badRequest().body("Practicante no encontrado.");
 
-        HorarioUsuario horario = horarioUsuarioRepository.findByUsuario(p).orElse(null);
-        double totalHoras = (horario != null && horario.getHorasContrato() != null) ? horario.getHorasContrato() : 360;
-        Double acumuladas = registroRepo.sumHorasTrabajadas(dni);
-        if (acumuladas == null || acumuladas < totalHoras)
+        if (!asistenciaService.horasCompletas(p))
             return ResponseEntity.badRequest().body("El practicante aún no completa sus horas.");
 
         p.setValidadoOperador(true);
@@ -1546,10 +1548,7 @@ public class UsuarioController {
             return ResponseEntity.badRequest().body("Faltan validaciones previas (Jefe de Oficina y Operador).");
         }
 
-        HorarioUsuario horario = horarioUsuarioRepository.findByUsuario(p).orElse(null);
-        double totalHoras = (horario != null && horario.getHorasContrato() != null) ? horario.getHorasContrato() : 360;
-        Double acumuladas = registroRepo.sumHorasTrabajadas(dni);
-        if (acumuladas == null || acumuladas < totalHoras)
+        if (!asistenciaService.horasCompletas(p))
             return ResponseEntity.badRequest().body("El practicante aún no completa sus horas.");
 
         p.setCertificadoAprobado(true);
@@ -1567,29 +1566,25 @@ public class UsuarioController {
     public ResponseEntity<?> emitirCertificado(@PathVariable String dni, HttpServletRequest request) {
         String dniRRHH = SecurityContextHolder.getContext().getAuthentication().getName();
         Usuario rrhhUser = usuarioRepository.findByDniAndRol(dniRRHH, Rol.RRHH).orElse(null);
-        if (rrhhUser == null) return ResponseEntity.badRequest().body("RRHH no encontrado.");
+        if (rrhhUser == null) return ResponseEntity.badRequest().body(Map.of("success", false, "mensaje", "RRHH no encontrado."));
 
         Usuario p = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
-        if (p == null) return ResponseEntity.badRequest().body("Practicante no encontrado.");
+        if (p == null) return ResponseEntity.badRequest().body(Map.of("success", false, "mensaje", "Practicante no encontrado."));
 
-        // Verificar condiciones mínimas
-        HorarioUsuario horario = horarioUsuarioRepository.findByUsuario(p).orElse(null);
-        double horasTotal = (horario != null && horario.getHorasContrato() != null) ? horario.getHorasContrato() : 360;
-        Double horasAcum = registroRepo.sumHorasTrabajadas(dni);
-        if (horasAcum == null) horasAcum = 0.0;
-        double porcentaje = horasTotal > 0 ? (horasAcum / horasTotal) * 100 : 0;
+        AsistenciaService.ProgresoPracticante progreso = asistenciaService.calcularProgreso(p);
+        double horasAcum = progreso.getHorasAcumuladas();
 
         if (!p.isValidadoJefe() || !p.isValidadoOperador()) {
-            return ResponseEntity.badRequest().body("Faltan validaciones previas (Jefe de Oficina y Operador).");
+            return ResponseEntity.badRequest().body(Map.of("success", false, "mensaje", "Faltan validaciones previas (Jefe de Oficina y Operador)."));
         }
-        if (porcentaje < 100.0) {
-            return ResponseEntity.badRequest().body("El practicante aún no completa sus horas.");
+        if (!progreso.isCompleto()) {
+            return ResponseEntity.badRequest().body(Map.of("success", false, "mensaje", "El practicante aún no completa sus horas."));
         }
 
         // Límite de 50 emisiones
         long countEmisiones = certificadosEmitidosRepository.countByPracticanteDni(dni);
         if (countEmisiones >= 50) {
-            return ResponseEntity.badRequest().body("Se ha alcanzado el límite máximo de 50 emisiones para este practicante.");
+            return ResponseEntity.badRequest().body(Map.of("success", false, "mensaje", "Se ha alcanzado el límite máximo de 50 emisiones para este practicante."));
         }
 
         // Obtener fechas de inicio y fin de prácticas
@@ -1615,14 +1610,20 @@ public class UsuarioController {
         }
 
         // Generar PDF con horas reales acumuladas
-        byte[] pdfBytes = certificadoService.generarCertificadoPDF(
-                p, rrhhUser, numeroCertificado, numeroInforme, numeroInformeSecundario,
-                fechaInicio, fechaFin, horasAcum
-        );
+        byte[] pdfBytes;
+        try {
+            pdfBytes = certificadoService.generarCertificadoPDF(
+                    p, rrhhUser, numeroCertificado, numeroInforme, numeroInformeSecundario,
+                    fechaInicio, fechaFin, horasAcum
+            );
+        } catch (Exception e) {
+            e.printStackTrace();
+            return ResponseEntity.internalServerError()
+                    .body(Map.of("success", false, "mensaje", "Error al generar el PDF del certificado: " + e.getMessage()));
+        }
 
-        // Guardar PDF temporal dentro de la propia aplicación (donde Tomcat siempre tiene acceso)
-        String appPath = request.getServletContext().getRealPath("/");
-        java.io.File carpetaTemp = new java.io.File(appPath, "temp_certificados");
+        // Guardar PDF temporal en ruta absoluta (pdfDir/temp_certificados)
+        java.io.File carpetaTemp = new java.io.File(pdfDir, "temp_certificados");
         if (!carpetaTemp.exists()) carpetaTemp.mkdirs();
 
         // Registrar emisión con estado PENDIENTE_FIRMA (primero, para obtener el ID)
@@ -1644,7 +1645,9 @@ public class UsuarioController {
         try (java.io.FileOutputStream fos = new java.io.FileOutputStream(archivoTemp)) {
             fos.write(pdfBytes);
         } catch (Exception e) {
-            return ResponseEntity.internalServerError().body("Error al guardar PDF temporal.");
+            e.printStackTrace();
+            return ResponseEntity.internalServerError()
+                    .body(Map.of("success", false, "mensaje", "Error al guardar PDF temporal: " + e.getMessage()));
         }
         auditoriaService.registrar(dniRRHH, "EMITIR CERTIFICADO",
                 "Pendiente de firma: " + numeroCertificado + " para " + dni);
@@ -1654,7 +1657,7 @@ public class UsuarioController {
         respuesta.put("success", true);
         respuesta.put("numeroCertificado", numeroCertificado);
         respuesta.put("nombrePdf", nombrePdf);
-        respuesta.put("urlPdfTemporal", "/temp_certificados/" + nombrePdf);
+        respuesta.put("urlPdfTemporal", "/api/firmaperu/descargar-temp/" + emision.getId());
         respuesta.put("emisionId", emision.getId());
         respuesta.put("mensaje", "PDF generado. Proceda con la firma digital.");
         return ResponseEntity.ok(respuesta);
@@ -1682,7 +1685,7 @@ public class UsuarioController {
                     + "Fecha de emisión: " + LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy")) + "\n\n"
                     + "Atentamente,\nUnidad de Recursos Humanos";
 
-            emailService.enviarCorreoConAdjunto(
+            boolean enviado = emailService.enviarCorreoConAdjunto(
                     p.getCorreo(),
                     "Certificado de Prácticas - Municipalidad Distrital de La Victoria",
                     cuerpo,
@@ -1691,20 +1694,25 @@ public class UsuarioController {
                     "munilavictoriachiclayo@zohomail.com",
                     "Unidad de Recursos Humanos"
             );
-            return ResponseEntity.ok(Map.of("mensaje", "Correo enviado exitosamente."));
+            emision.setCorreoEnviado(enviado);
+            certificadosEmitidosRepository.save(emision);
+
+            if (enviado) {
+                return ResponseEntity.ok(Map.of("mensaje", "Correo enviado exitosamente."));
+            } else {
+                return ResponseEntity.internalServerError().body(Map.of("mensaje", "El servicio de correo no pudo enviar el mensaje. Intente nuevamente."));
+            }
         } catch (Exception e) {
-            return ResponseEntity.internalServerError().body(Map.of("mensaje", "Error al enviar el correo."));
+            e.printStackTrace(); // idealmente: logger.error("Error al reenviar correo para DNI " + dni, e);
+            emision.setCorreoEnviado(false);
+            certificadosEmitidosRepository.save(emision);
+            return ResponseEntity.internalServerError().body(Map.of("mensaje", "Error al enviar el correo: " + e.getMessage()));
         }
     }
 
     // ========== MÉTODO AUXILIAR ==========
     private void verificarYLimpiarValidaciones(Usuario practicante) {
-        HorarioUsuario horario = horarioUsuarioRepository.findByUsuario(practicante).orElse(null);
-        double horasTotal = (horario != null && horario.getHorasContrato() != null) ? horario.getHorasContrato() : 360;
-        Double horasAcumuladas = registroRepo.sumHorasTrabajadas(practicante.getDni());
-        if (horasAcumuladas == null) horasAcumuladas = 0.0;
-
-        if (horasAcumuladas < horasTotal) {
+        if (!asistenciaService.horasCompletas(practicante)) {
             practicante.setValidadoOperador(false);
             practicante.setValidadoJefe(false);
             practicante.setCertificadoAprobado(false);

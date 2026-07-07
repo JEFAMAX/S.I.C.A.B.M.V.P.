@@ -161,6 +161,53 @@ public class AsistenciaService {
         registro.setHorasTrabajadas(horasCalculadas);
         return registroRepo.save(registro);
     }
+    /**
+     * Calcula el progreso de horas de un practicante contra las horas de SU
+     * contrato (HorarioUsuario.horasContrato). Si el practicante no tiene
+     * horario asignado, se usa 360 horas como valor por defecto — mismo
+     * comportamiento que antes, ahora centralizado en un solo lugar.
+     */
+    public ProgresoPracticante calcularProgreso(Usuario usuario) {
+        HorarioUsuario horario = horarioRepo.findByUsuario(usuario).orElse(null);
+        double horasTotal = (horario != null && horario.getHorasContrato() != null)
+                ? horario.getHorasContrato() : 360;
+
+        Double horasAcumuladas = registroRepo.sumHorasTrabajadas(usuario.getDni());
+        if (horasAcumuladas == null) horasAcumuladas = 0.0;
+
+        double porcentaje = horasTotal > 0
+                ? Math.min(100, Math.round((horasAcumuladas / horasTotal) * 100.0))
+                : 0;
+
+        boolean completo = horasAcumuladas >= horasTotal;
+
+        return new ProgresoPracticante(horasTotal, horasAcumuladas, porcentaje, completo);
+    }
+
+    /** Atajo cuando solo se necesita saber si ya completó el 100%. */
+    public boolean horasCompletas(Usuario usuario) {
+        return calcularProgreso(usuario).isCompleto();
+    }
+
+    /** Resultado inmutable del cálculo de progreso de un practicante. */
+    public static class ProgresoPracticante {
+        private final double horasTotal;
+        private final double horasAcumuladas;
+        private final double porcentaje;
+        private final boolean completo;
+
+        public ProgresoPracticante(double horasTotal, double horasAcumuladas, double porcentaje, boolean completo) {
+            this.horasTotal = horasTotal;
+            this.horasAcumuladas = horasAcumuladas;
+            this.porcentaje = porcentaje;
+            this.completo = completo;
+        }
+
+        public double getHorasTotal() { return horasTotal; }
+        public double getHorasAcumuladas() { return horasAcumuladas; }
+        public double getPorcentaje() { return porcentaje; }
+        public boolean isCompleto() { return completo; }
+    }
 
     public List<RegistroAsistencia> obtenerHistorial(Usuario usuario) {
         return registroRepo.findByUsuarioOrderByFechaHoraDesc(usuario);
