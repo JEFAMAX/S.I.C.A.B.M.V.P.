@@ -115,11 +115,10 @@
                 <i class="bi bi-journal-text text-success" style="font-size:3rem;"></i>
                 <h5 class="mt-3">Certificación aprobada</h5>
                 <p class="text-muted">${mensajeExito}</p>
-                <p>Ingrese el número de informe del Jefe de Oficina:</p>
+                <p>Ingrese el número de informe del Jefe de Oficina (obligatorio):</p>
                 <input type="text" id="informeJefe" class="form-control mb-3" placeholder="Ej: INF-2026-0005" required>
                 <div class="d-flex justify-content-center gap-2">
                     <button class="btn btn-success" id="btnGuardarInformeJefe">Guardar informe</button>
-                    <button class="btn btn-outline-danger" id="btnCancelarInformeJefe">Omitir</button>
                 </div>
             </div>
         `;
@@ -138,12 +137,6 @@
                 body: JSON.stringify({ informeJefe: informe })
             });
             mostrarToast('Informe guardado y certificación completada.', 'Éxito');
-            cargarPracticantes();
-        });
-
-        document.getElementById('btnCancelarInformeJefe').addEventListener('click', () => {
-            document.body.removeChild(overlay);
-            mostrarToast('Certificación aprobada (sin informe de jefe).', 'Éxito');
             cargarPracticantes();
         });
     }

@@ -18,6 +18,11 @@ public class SolicitudRecuperacion {
 
     private String passwordTemporalPlano; // Contraseña temporal en texto plano
 
+    // NUEVO: guarda con qué rol se pidió la recuperación (ADMIN, JEFE, OPERADOR, etc.)
+    // Necesario porque el mismo DNI puede tener varias cuentas (una por rol) y
+    // sin esto no hay forma de saber cuál de ellas hay que resetear.
+    private String rol;
+
     public SolicitudRecuperacion() {
         this.fechaCreacion = LocalDateTime.now();
         this.estado = "PENDIENTE";
@@ -36,4 +41,6 @@ public class SolicitudRecuperacion {
     public void setFechaCreacion(LocalDateTime fechaCreacion) { this.fechaCreacion = fechaCreacion; }
     public String getPasswordTemporalPlano() { return passwordTemporalPlano; }
     public void setPasswordTemporalPlano(String passwordTemporalPlano) { this.passwordTemporalPlano = passwordTemporalPlano; }
+    public String getRol() { return rol; }
+    public void setRol(String rol) { this.rol = rol; }
 }

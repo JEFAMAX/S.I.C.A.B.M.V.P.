@@ -8,6 +8,7 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
     <link rel="stylesheet" href="/sicabmvp/css/estilo.css">
+    <link rel="stylesheet" href="/sicabmvp/css/manual.css">
     <style>
         .notification-bell { position: relative; cursor: pointer; font-size: 1.8rem; color: var(--primario); float: right; margin-top: -40px; }
         .notification-bell .badge { position: absolute; top: -8px; right: -8px; background-color: red; color: white; border-radius: 50%; padding: 4px 7px; font-size: 0.7rem; }
@@ -33,8 +34,6 @@
             </div>
             <div id="notificaciones" class="notification-dropdown"></div>
             <div id="panelCentral" class="mt-4"></div>
-
-            <!-- Nueva sección: Validar prácticas -->
             <hr class="my-4">
             <div class="card p-4">
                 <h4><i class="bi bi-check-circle me-2"></i>Validar Prácticas de un Practicante</h4>
@@ -58,7 +57,10 @@
     </div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script src="/sicabmvp/js/comun.js"></script>
+<script src="/sicabmvp/js/manual.js"></script>
+<script src="/sicabmvp/js/terminos.js"></script>
 <script>
     if (window.usuarioActual) {
         document.getElementById('nombreUsuario').textContent = window.usuarioActual.nombre + ' ' + window.usuarioActual.apellido;
@@ -117,15 +119,12 @@
     async function validarOperador() {
         const dni = document.getElementById('dniValidar').value.trim();
         if (!dni) return;
-
         const res = await fetch(`/sicabmvp/api/operador/validar-practicas/${dni}`, { method: 'POST' });
         const msg = await res.text();
-
         if (res.ok) {
             mostrarModalInformeOperador(dni, msg);
         } else {
-            document.getElementById('resultadoValidacion').innerHTML =
-                `<div class="alerta alerta-error">${msg}</div>`;
+            document.getElementById('resultadoValidacion').innerHTML = `<div class="alerta alerta-error">${msg}</div>`;
         }
     }
 
@@ -146,7 +145,6 @@
             </div>
         `;
         document.body.appendChild(overlay);
-
         document.getElementById('btnGuardarInforme').addEventListener('click', async () => {
             const informe = document.getElementById('informeOperador').value.trim();
             if (!informe) {
@@ -159,17 +157,18 @@
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({ informeOperador: informe })
             });
-            document.getElementById('resultadoValidacion').innerHTML =
-                `<div class="alerta alerta-exito">Validación registrada con informe ${informe}.</div>`;
+            document.getElementById('resultadoValidacion').innerHTML = `<div class="alerta alerta-exito">Validación registrada con informe ${informe}.</div>`;
             mostrarToast('Informe guardado correctamente.', 'Éxito');
         });
-
         document.getElementById('btnCancelarInforme').addEventListener('click', () => {
             document.body.removeChild(overlay);
-            document.getElementById('resultadoValidacion').innerHTML =
-                `<div class="alerta alerta-exito">Validación registrada (sin informe).</div>`;
+            document.getElementById('resultadoValidacion').innerHTML = `<div class="alerta alerta-exito">Validación registrada (sin informe).</div>`;
         });
     }
+
+    // Manual de Usuario OPERADOR (mejorado)
+    const manualOPERADOR = `<div class="manual-indice"><h5>Índice</h5><ul><li data-target="sec-intro">Introducción</li><li data-target="sec-asistencia">Registrar Asistencia (Libro Físico)</li><li data-target="sec-reducir">Reducir Horas por Fallos</li><li data-target="sec-validar">Validar Prácticas</li><li data-target="sec-informe">Registrar Informe</li><li data-target="sec-horario">Asignar Horario Semanal</li><li data-target="sec-2fa">Autenticación en Dos Pasos (2FA)</li><li data-target="sec-faq">Preguntas Frecuentes</li></ul></div><div class="manual-contenido"><h3 id="sec-intro">Introducción</h3><p>Como <strong>Operador(a)</strong>, usted es responsable del control diario de las asistencias y de la primera validación de las horas de los practicantes. Sus tareas garantizan que los registros sean precisos antes de pasar a la fase de certificación.</p><h3 id="sec-asistencia">Registrar Asistencia (Libro Físico)</h3><p>Si un practicante no pudo marcar virtualmente, puede registrar su entrada o salida manualmente desde la opción <strong>"Registro del Libro Físico"</strong> en el menú lateral. Debe indicar el DNI, tipo (entrada/salida), fecha y hora exacta.</p><h3 id="sec-reducir">Reducir Horas por Fallos</h3><p>En caso de incumplimientos, puede eliminar los registros de un día completo para un practicante desde la opción <strong>"Reducción de Horas por Fallos"</strong>. Debe indicar el motivo, el cual quedará registrado en la auditoría.</p><h3 id="sec-validar">Validar Prácticas</h3><p>Cuando un practicante alcanza el 100% de sus horas, usted debe validarlo para que pase a la fase de RRHH. Puede hacerlo directamente desde el panel principal, en la sección "Validar Prácticas". Ingrese el DNI y presione "Validar Prácticas".</p><h3 id="sec-informe">Registrar Informe</h3><p>Tras la validación, se le pedirá que ingrese el número de informe del operador. Este número aparecerá en el certificado final. Si no lo tiene en ese momento, puede omitirlo y registrarlo después.</p><h3 id="sec-horario">Asignar Horario Semanal</h3><p>Puede definir horarios flexibles para cada practicante, indicando los días de la semana que asiste y las horas de entrada y salida. La jornada diaria no puede superar las 6 horas y la semanal, 30 horas. Solo puede modificar el horario de un practicante <strong>una vez al día</strong>.</p><h3 id="sec-2fa">Autenticación en Dos Pasos (2FA)</h3><p>Para proteger su cuenta, el sistema requiere un segundo factor de autenticación. Siga estos pasos la primera vez que inicie sesión:</p><ol><li>Instale una app de autenticación (Google Authenticator, Microsoft Authenticator, Authy).</li><li>El sistema le dará una clave secreta y el nombre de la cuenta.</li><li>Agregue la cuenta manualmente en la app y copie la clave.</li><li>La app genera un código de 6 dígitos que cambia cada 30 segundos. Ingrese ese código en el sistema.</li><li>Una vez activado, necesitará ese código en cada inicio de sesión.</li><li><strong>Si pierde su celular, contacte al administrador para restablecer el acceso.</strong></li></ol><div class="faq-item"><p class="faq-q">¿Qué hago si el código no funciona?</p><p class="faq-a">Verifique la sincronización automática de la hora en su celular. Si el problema continúa, contacte al administrador.</p></div><h3 id="sec-faq">Preguntas Frecuentes</h3><div class="faq-item"><p class="faq-q">¿Puedo validar a un practicante que no ha completado sus horas?</p><p class="faq-a">No. El sistema bloqueará la validación hasta que el practicante tenga el 100% de horas acumuladas.</p></div><div class="faq-item"><p class="faq-q">¿Qué pasa si me equivoco al reducir horas?</p><p class="faq-a">La reducción elimina los registros del día; no se puede deshacer. Verifique bien antes de confirmar. Cualquier error quedará registrado en auditoría.</p></div></div>`;
+    cargarManual('OPERADOR', manualOPERADOR);
 </script>
 </body>
 </html>

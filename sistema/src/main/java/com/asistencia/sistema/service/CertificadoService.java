@@ -179,6 +179,12 @@ public class CertificadoService {
                     .setTextAlignment(TextAlignment.CENTER);
             doc.add(espacioFirma);
 
+            // NUEVO: texto "Firmado digitalmente por:"
+            Paragraph firmadoDigitalmente = new Paragraph("Firmado digitalmente por:")
+                    .setFontSize(10)
+                    .setTextAlignment(TextAlignment.CENTER);
+            doc.add(firmadoDigitalmente);
+
             Paragraph nombreFirmante = new Paragraph(firmante.getNombre() + " " + firmante.getApellido())
                     .setFontSize(12)
                     .setFont(helveticaBold)

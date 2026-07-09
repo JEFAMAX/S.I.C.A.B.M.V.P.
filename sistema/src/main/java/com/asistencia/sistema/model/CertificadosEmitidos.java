@@ -33,13 +33,13 @@ public class CertificadosEmitidos {
     @JoinColumn(name = "rrhh_id", nullable = false)
     private Usuario rrhh;
 
-    @Column(nullable = false, length = 20)
+    @Column(nullable = false, length = 100)
     private String numeroCertificado;
 
-    @Column(nullable = false, length = 20)
+    @Column(nullable = false, length = 100)
     private String numeroInforme;
 
-    @Column(length = 20)
+    @Column(length = 100)
     private String numeroInformeSecundario;
 
     // NUEVOS CAMPOS

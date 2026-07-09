@@ -65,11 +65,14 @@
                 }
                 estadoFinal = '<span class="badge bg-success">Firmado</span>' + correoBadge;
                 btnAccion = `
-                    <button class="btn btn-sm btn-success" onclick="descargarPdfFirmado(${emisionId})">
-                        <i class="bi bi-download"></i> Descargar PDF firmado
+                    <button class="btn btn-sm btn-success" title="Descargar PDF firmado" onclick="descargarPdfFirmado(${emisionId})">
+                        <i class="bi bi-download"></i>
                     </button>
-                    <button class="btn btn-sm btn-outline-primary" onclick="reenviarCorreo('${p.dni}', ${emisionId})">
-                        <i class="bi bi-envelope-check"></i> Reenviar por correo
+                    <button class="btn btn-sm btn-outline-secondary" title="Imprimir PDF firmado" onclick="imprimirPdfFirmado(${emisionId})">
+                        <i class="bi bi-printer"></i>
+                    </button>
+                    <button class="btn btn-sm btn-outline-primary" title="Enviar por correo" onclick="reenviarCorreo('${p.dni}', ${emisionId})">
+                        <i class="bi bi-envelope-check"></i>
                     </button>`;
             } else if (estadoFirma === 'PENDIENTE_FIRMA') {
                 estadoFinal = '<span class="badge bg-warning text-dark">Pendiente de firma</span>';
@@ -152,6 +155,29 @@
         window.open(`/sicabmvp/api/firmaperu/descargar/${emisionId}`, '_blank');
     }
 
+    function imprimirPdfFirmado(emisionId) {
+        // Usamos un iframe oculto para poder invocar el diálogo de impresión
+        // directamente sobre el PDF firmado, sin depender del visor del navegador.
+        let iframe = document.getElementById('iframeImprimirPdf');
+        if (!iframe) {
+            iframe = document.createElement('iframe');
+            iframe.id = 'iframeImprimirPdf';
+            iframe.style.display = 'none';
+            document.body.appendChild(iframe);
+        }
+        iframe.onload = () => {
+            try {
+                iframe.contentWindow.focus();
+                iframe.contentWindow.print();
+            } catch (e) {
+                // Si el navegador bloquea la impresión embebida, abrimos el PDF
+                // en una pestaña nueva para que el usuario lo imprima manualmente.
+                window.open(`/sicabmvp/api/firmaperu/descargar/${emisionId}`, '_blank');
+            }
+        };
+        iframe.src = `/sicabmvp/api/firmaperu/descargar/${emisionId}`;
+    }
+
     async function reenviarCorreo(dni, emisionId) {
         try {
             const res = await fetch(`/sicabmvp/api/rrhh/reenviar-correo/${dni}`, {
@@ -200,6 +226,11 @@
 
     function signatureOk() {
         mostrarToast('Firma completada. El certificado firmado se ha enviado al correo del practicante.', 'Éxito');
+        // Refresco inmediato para que la fila cambie a "Firmado" con los
+        // botones de descargar / imprimir / enviar sin esperar al usuario,
+        // y un segundo refresco de seguridad por si el backend tarda en
+        // actualizar el estado (email async, guardado del PDF, etc.)
+        cargarPracticantes();
         setTimeout(() => {
             cargarPracticantes();
         }, 3000);

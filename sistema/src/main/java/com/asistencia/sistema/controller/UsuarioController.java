@@ -57,6 +57,11 @@ public class UsuarioController {
     @Autowired private BCryptPasswordEncoder passwordEncoder;
     @Autowired private HorarioSemanalRepository horarioSemanalRepository;
     @Autowired private EntityManager entityManager;
+    @Autowired private TotpService totpService;
+
+    // Mapas temporales para tokens de configuración y verificación 2FA
+    private final Map<String, Long> setupTokens = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, Long> preTokens = new java.util.concurrent.ConcurrentHashMap<>();
 
     // NUEVAS INYECCIONES PARA CERTIFICADOS
     @Autowired private CertificadoService certificadoService;
@@ -111,7 +116,7 @@ public class UsuarioController {
 
     // ========== LOGIN ==========
     @PostMapping("/login")
-    public ResponseEntity<LoginResponse> login(
+    public ResponseEntity<?> login(
             @RequestBody LoginRequest loginReq,
             HttpServletRequest request,
             HttpServletResponse response) {
@@ -126,7 +131,7 @@ public class UsuarioController {
                         new SimpleGrantedAuthority("ROLE_" + user.getRol().name())
                 );
                 UsernamePasswordAuthenticationToken authToken =
-                        new UsernamePasswordAuthenticationToken(user.getDni(), null, authorities);
+                        new UsernamePasswordAuthenticationToken(user.getId().toString(), null, authorities);
                 SecurityContextHolder.getContext().setAuthentication(authToken);
                 HttpSession session = request.getSession(true);
                 session.setAttribute("SPRING_SECURITY_CONTEXT", SecurityContextHolder.getContext());
@@ -140,11 +145,37 @@ public class UsuarioController {
                 return ResponseEntity.ok(respuesta);
             }
 
+            // ========== VERIFICACIÓN DE AUTENTICACIÓN EN DOS PASOS (2FA) ==========
+            // Si no tiene clave secreta configurada o no ha confirmado la activación,
+            // se le fuerza a realizar la configuración inicial.
+            if (user.getSecreto2fa() == null || user.getUsando2fa() == null || !user.getUsando2fa()) {
+                String setupToken = UUID.randomUUID().toString();
+                setupTokens.put(setupToken, user.getId());
+                Map<String, Object> resp = new HashMap<>();
+                resp.put("status", "2FA_SETUP_REQUIRED");
+                resp.put("setupToken", setupToken);
+                resp.put("mensaje", "Debe configurar la autenticación en dos pasos.");
+                return ResponseEntity.ok(resp);
+            }
+
+            // Si tiene el 2FA activo, se solicita el código de verificación
+            if (user.getUsando2fa()) {
+                String preToken = UUID.randomUUID().toString();
+                preTokens.put(preToken, user.getId());
+                Map<String, Object> resp = new HashMap<>();
+                resp.put("status", "2FA_REQUIRED");
+                resp.put("preToken", preToken);
+                resp.put("mensaje", "Ingrese el código de su autenticador.");
+                return ResponseEntity.ok(resp);
+            }
+
+            // Si no tiene 2FA activo (solo podría llegar aquí si usando2fa==false pero secreto no nulo, lo que no debería ocurrir
+            // porque antes ya lo capturamos; de todas formas, se procede como inicio normal por si acaso)
             List<GrantedAuthority> authorities = Collections.singletonList(
                     new SimpleGrantedAuthority("ROLE_" + user.getRol().name())
             );
             UsernamePasswordAuthenticationToken authToken =
-                    new UsernamePasswordAuthenticationToken(user.getDni(), null, authorities);
+                    new UsernamePasswordAuthenticationToken(user.getId().toString(), null, authorities);
 
             SecurityContextHolder.getContext().setAuthentication(authToken);
             HttpSession session = request.getSession(true);
@@ -182,11 +213,147 @@ public class UsuarioController {
         return ResponseEntity.status(status).body(respuesta);
     }
 
+    // ========== ENDPOINTS PARA 2FA ==========
+
+    /**
+     * Configura el 2FA: genera una clave secreta y la devuelve para que el usuario la ingrese en Google Authenticator.
+     */
+    @PostMapping("/configurar-2fa")
+    public ResponseEntity<?> configurar2FA(@RequestBody Map<String, String> body) {
+        String setupToken = body.get("setupToken");
+        if (setupToken == null) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Token de configuración requerido."));
+        }
+        // FIX 2026-07-09: antes se hacía setupTokens.remove(setupToken) aquí, lo cual
+        // consumía el token en este paso. Como el frontend reutiliza el MISMO setupToken
+        // en la llamada posterior a /confirmar-2fa-setup, ese segundo paso siempre
+        // fallaba con "Token inválido o expirado" (el token ya no existía en el mapa).
+        // Ahora solo se consulta (get), y quien realmente lo consume es
+        // confirmarSetup2FA, una vez validado el código TOTP.
+        Long userId = setupTokens.get(setupToken);
+        if (userId == null) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Token inválido o expirado."));
+        }
+
+        Usuario user = usuarioRepository.findById(userId).orElse(null);
+        if (user == null) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Usuario no encontrado."));
+        }
+
+        String secretoPlano = totpService.generarSecreto();
+        String secretoEncriptado = totpService.encriptarSecreto(secretoPlano);
+
+        user.setSecreto2fa(secretoEncriptado);
+        // Aún no activamos usando2fa, esperamos confirmación
+        usuarioRepository.save(user);
+
+        // Devolver la clave secreta y el nombre de cuenta para el autenticador
+        Map<String, Object> resp = new HashMap<>();
+        resp.put("secreto", secretoPlano);
+        resp.put("accountName", totpService.generarAccountName(user.getCorreo()));
+        return ResponseEntity.ok(resp);
+    }
+
+    /**
+     * Confirma la configuración del 2FA validando un código temporal.
+     */
+    @PostMapping("/confirmar-2fa-setup")
+    public ResponseEntity<?> confirmarSetup2FA(@RequestBody Map<String, String> body) {
+        String setupToken = body.get("setupToken");
+        String codigo = body.get("codigo");
+        if (setupToken == null || codigo == null) {
+            return ResponseEntity.badRequest().body(Map.of("error", "setupToken y codigo son requeridos."));
+        }
+        // No eliminamos el token de inmediato para permitir reintentos si el código es incorrecto
+        Long userId = setupTokens.get(setupToken);
+        if (userId == null) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Token inválido o expirado."));
+        }
+
+        Usuario user = usuarioRepository.findById(userId).orElse(null);
+        if (user == null || user.getSecreto2fa() == null) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Usuario no encontrado o 2FA no inicializado."));
+        }
+
+        String secretoPlano = totpService.desencriptarSecreto(user.getSecreto2fa());
+        if (!totpService.verificarCodigo(secretoPlano, codigo)) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Código incorrecto."));
+        }
+
+        // Código válido → Activar 2FA
+        user.setUsando2fa(true);
+        usuarioRepository.save(user);
+
+        // Invalidar el token de configuración
+        setupTokens.remove(setupToken);
+
+        return ResponseEntity.ok(Map.of("mensaje", "2FA configurado exitosamente. Inicie sesión de nuevo."));
+    }
+
+    /**
+     * Verifica el código 2FA durante el inicio de sesión.
+     */
+    @PostMapping("/verificar-2fa")
+    public ResponseEntity<?> verificar2FA(@RequestBody Map<String, String> body, HttpServletRequest request) {
+        String preToken = body.get("preToken");
+        String codigo = body.get("codigo");
+        if (preToken == null || codigo == null) {
+            return ResponseEntity.badRequest().body(Map.of("error", "preToken y codigo son requeridos."));
+        }
+        Long userId = preTokens.remove(preToken);
+        if (userId == null) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Token inválido o expirado."));
+        }
+
+        Usuario user = usuarioRepository.findById(userId).orElse(null);
+        if (user == null || user.getSecreto2fa() == null || !user.getUsando2fa()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Usuario no válido o 2FA no activo."));
+        }
+
+        String secretoPlano = totpService.desencriptarSecreto(user.getSecreto2fa());
+        if (!totpService.verificarCodigo(secretoPlano, codigo)) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Código incorrecto."));
+        }
+
+        // Código correcto: crear sesión y devolver datos de usuario (igual que en login exitoso)
+        List<GrantedAuthority> authorities = Collections.singletonList(
+                new SimpleGrantedAuthority("ROLE_" + user.getRol().name())
+        );
+        UsernamePasswordAuthenticationToken authToken =
+                new UsernamePasswordAuthenticationToken(user.getId().toString(), null, authorities);
+
+        SecurityContextHolder.getContext().setAuthentication(authToken);
+        HttpSession session = request.getSession(true);
+        session.setAttribute("SPRING_SECURITY_CONTEXT", SecurityContextHolder.getContext());
+        request.getSession(true);
+
+        LocalDate fechaNac = user.getFechaNacimiento();
+        String mensajeCumple = cumpleañosService.generarMensaje(
+                user.getNombre(), fechaNac, user.getPersonalidad()
+        );
+        boolean esCumple = mensajeCumple != null;
+        if (!esCumple) mensajeCumple = "";
+
+        UsuarioInfo info = new UsuarioInfo(
+                user.getId(), user.getDni(), user.getNombre(), user.getApellido(),
+                user.getRol().name(), user.isCambioPasswordRequerido(),
+                esCumple, mensajeCumple
+        );
+        LoginResponse respuesta = new LoginResponse(
+                "SUCCESS", "Inicio de sesión correcto", info, user.isCambioPasswordRequerido()
+        );
+
+        auditoriaService.registrar(user.getDni(), "LOGIN 2FA", "Inicio de sesión con verificación en dos pasos exitoso");
+        return ResponseEntity.ok(respuesta);
+    }
+
     // ========== REGISTRO DE ASISTENCIA DEL LIBRO FÍSICO ==========
     @PostMapping("/operador/registrar-asistencia-libro")
     @PreAuthorize("hasRole('OPERADOR')")
     public ResponseEntity<String> registrarAsistenciaLibro(@RequestBody Map<String, Object> body) {
-        String dniOperador = SecurityContextHolder.getContext().getAuthentication().getName();
+        Usuario operadorSesion = resolverUsuarioSesion();
+        if (operadorSesion == null) return ResponseEntity.badRequest().body("Usuario no encontrado.");
+        String dniOperador = operadorSesion.getDni();
         String dniPracticante = (String) body.get("dni");
         String tipo = (String) body.get("tipo");
         LocalDate fecha = LocalDate.parse((String) body.get("fecha"));
@@ -242,7 +409,9 @@ public class UsuarioController {
     @PostMapping("/operador/reducir-horas")
     @PreAuthorize("hasRole('OPERADOR')")
     public ResponseEntity<String> reducirHoras(@RequestBody Map<String, Object> body) {
-        String dniOperador = SecurityContextHolder.getContext().getAuthentication().getName();
+        Usuario operadorSesion = resolverUsuarioSesion();
+        if (operadorSesion == null) return ResponseEntity.badRequest().body("Usuario no encontrado.");
+        String dniOperador = operadorSesion.getDni();
         String dniPracticante = (String) body.get("dni");
         LocalDate fecha = LocalDate.parse((String) body.get("fecha"));
         String motivo = (String) body.get("motivo");
@@ -269,11 +438,8 @@ public class UsuarioController {
     // ========== ENCUESTA ==========
     @GetMapping("/encuesta/preguntas")
     public ResponseEntity<?> obtenerPreguntas() {
-        String dni = SecurityContextHolder.getContext().getAuthentication().getName();
-        List<Usuario> usuarios = usuarioRepository.findByDni(dni);
-        if (usuarios.isEmpty()) return ResponseEntity.badRequest().body("Usuario no encontrado.");
-
-        Usuario user = usuarios.get(0);
+        Usuario user = resolverUsuarioSesion();
+        if (user == null) return ResponseEntity.badRequest().body("Usuario no encontrado.");
 
         boolean debe = encuestaService.debeRealizarEncuesta(user);
         if (!debe) {
@@ -300,11 +466,8 @@ public class UsuarioController {
 
     @PostMapping("/encuesta/responder")
     public ResponseEntity<String> responderEncuesta(@RequestBody Map<String, String> respuestas) {
-        String dni = SecurityContextHolder.getContext().getAuthentication().getName();
-        List<Usuario> usuarios = usuarioRepository.findByDni(dni);
-        if (usuarios.isEmpty()) return ResponseEntity.badRequest().body("Usuario no encontrado.");
-
-        Usuario user = usuarios.get(0);
+        Usuario user = resolverUsuarioSesion();
+        if (user == null) return ResponseEntity.badRequest().body("Usuario no encontrado.");
 
         Map<Long, String> respuestasMap = new HashMap<>();
         for (Map.Entry<String, String> entry : respuestas.entrySet()) {
@@ -319,9 +482,16 @@ public class UsuarioController {
 
     // ========== RECUPERACIÓN DE CONTRASEÑA ==========
     @PostMapping("/recuperar")
-    public ResponseEntity<String> solicitarRecuperacion(@RequestParam String dni, @RequestParam String contacto) {
+    public ResponseEntity<String> solicitarRecuperacion(@RequestParam String dni, @RequestParam String contacto,
+                                                        @RequestParam String rol) {
         try {
-            recuperacionService.solicitarRecuperacion(dni, contacto);
+            Rol rolEnum;
+            try {
+                rolEnum = Rol.valueOf(rol);
+            } catch (IllegalArgumentException e) {
+                return ResponseEntity.badRequest().body("Rol inválido.");
+            }
+            recuperacionService.solicitarRecuperacion(dni, contacto, rolEnum);
             return ResponseEntity.ok("Su solicitud ha sido enviada correctamente al Administrador Principal.");
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
@@ -347,11 +517,9 @@ public class UsuarioController {
 
     @PostMapping("/cambiar-password")
     public ResponseEntity<String> cambiarPassword(@RequestBody CambioPasswordRequest cpRequest) {
-        String dni = SecurityContextHolder.getContext().getAuthentication().getName();
-        List<Usuario> usuarios = usuarioRepository.findByDni(dni);
-        if (usuarios.isEmpty()) return ResponseEntity.badRequest().body("Usuario no encontrado.");
-
-        Usuario user = usuarios.get(0);
+        Usuario user = resolverUsuarioSesion();
+        if (user == null) return ResponseEntity.badRequest().body("Usuario no encontrado.");
+        String dni = user.getDni();
 
         if (!user.isCambioPasswordRequerido()) {
             return ResponseEntity.ok("CAMBIO YA REALIZADO");
@@ -395,8 +563,7 @@ public class UsuarioController {
     @PostMapping("/marcar")
     @PreAuthorize("hasRole('PRACTICANTE')")
     public ResponseEntity<String> marcar() {
-        String dni = SecurityContextHolder.getContext().getAuthentication().getName();
-        Usuario user = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
+        Usuario user = resolverUsuarioSesion();
         if (user == null) return ResponseEntity.badRequest().body("Usuario no encontrado.");
 
         AsistenciaService.ProgresoPracticante progreso = asistenciaService.calcularProgreso(user);
@@ -426,8 +593,7 @@ public class UsuarioController {
 
     @GetMapping("/historial")
     public ResponseEntity<List<RegistroAsistencia>> historial() {
-        String dni = SecurityContextHolder.getContext().getAuthentication().getName();
-        Usuario user = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
+        Usuario user = resolverUsuarioSesion();
         if (user == null) return ResponseEntity.badRequest().build();
         return ResponseEntity.ok(asistenciaService.obtenerHistorial(user));
     }
@@ -466,7 +632,9 @@ public class UsuarioController {
     @PostMapping("/solicitudes")
     @PreAuthorize("hasAnyRole('OPERADOR','ADMIN','RRHH')")
     public ResponseEntity<?> crearSolicitud(@RequestBody SolicitudRequest request) {
-        String dniSolicitante = SecurityContextHolder.getContext().getAuthentication().getName();
+        Usuario solicitanteSesion = resolverUsuarioSesion();
+        if (solicitanteSesion == null) return ResponseEntity.badRequest().body("Usuario no encontrado.");
+        String dniSolicitante = solicitanteSesion.getDni();
         Usuario practicante = usuarioRepository.findByDniAndRol(request.getDniPracticante(), Rol.PRACTICANTE).orElse(null);
         if (practicante == null) {
             return ResponseEntity.badRequest().body("El DNI ingresado no pertenece a un practicante.");
@@ -493,10 +661,8 @@ public class UsuarioController {
 
     @GetMapping("/solicitudes")
     public ResponseEntity<List<Solicitud>> misSolicitudes() {
-        String dni = SecurityContextHolder.getContext().getAuthentication().getName();
-        List<Usuario> usuarios = usuarioRepository.findByDni(dni);
-        if (usuarios.isEmpty()) return ResponseEntity.badRequest().build();
-        Usuario user = usuarios.get(0);
+        Usuario user = resolverUsuarioSesion();
+        if (user == null) return ResponseEntity.badRequest().build();
         return ResponseEntity.ok(solicitudService.obtenerSolicitudes(user));
     }
 
@@ -506,11 +672,10 @@ public class UsuarioController {
     public ResponseEntity<byte[]> descargarExcel(@PathVariable String fecha) {
         try {
             LocalDate fechaObj = LocalDate.parse(fecha);
-            String dni = SecurityContextHolder.getContext().getAuthentication().getName();
-            List<Usuario> usuarios = usuarioRepository.findByDni(dni);
+            Usuario usuarioSesion = resolverUsuarioSesion();
             byte[] excel;
-            if (!usuarios.isEmpty() && usuarios.get(0).getRol() == Rol.PRACTICANTE) {
-                excel = reporteService.generarExcelPorUsuario(fechaObj, dni);
+            if (usuarioSesion != null && usuarioSesion.getRol() == Rol.PRACTICANTE) {
+                excel = reporteService.generarExcelPorUsuario(fechaObj, usuarioSesion.getDni());
             } else {
                 excel = reporteService.generarExcelDiario(fechaObj);
             }
@@ -571,15 +736,11 @@ public class UsuarioController {
         String rol = SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
                 .findFirst().get().getAuthority();
         if (rol.contains("JEFE")) {
-            String dniJefe = SecurityContextHolder.getContext().getAuthentication().getName();
-            List<Usuario> jefes = usuarioRepository.findByDni(dniJefe);
-            if (!jefes.isEmpty()) {
-                Usuario jefe = jefes.get(0);
+            Usuario jefe = resolverUsuarioSesion();
+            if (jefe != null) {
                 if (jefe.getArea() != null) {
                     porUsuario.entrySet().removeIf(entry -> {
-                        List<Usuario> usuarios = usuarioRepository.findByDni(entry.getKey());
-                        if (usuarios.isEmpty()) return true;
-                        Usuario u = usuarios.get(0);
+                        Usuario u = usuarioRepository.findByDniAndRol(entry.getKey(), Rol.PRACTICANTE).orElse(null);
                         return u == null || !jefe.getArea().equals(u.getArea());
                     });
                 }
@@ -593,9 +754,8 @@ public class UsuarioController {
         List<Map<String, String>> practicantes = new ArrayList<>();
         for (Map.Entry<String, List<RegistroAsistencia>> entry : porUsuario.entrySet()) {
             String dni = entry.getKey();
-            List<Usuario> usuarios = usuarioRepository.findByDni(dni);
-            if (usuarios.isEmpty()) continue;
-            Usuario u = usuarios.get(0);
+            Usuario u = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
+            if (u == null) continue;
             List<RegistroAsistencia> regs = entry.getValue();
             String horaEntrada = regs.stream().filter(r -> r.getTipo().equals("ENTRADA"))
                     .map(r -> r.getFechaHora().toLocalTime().toString()).findFirst().orElse("-");
@@ -716,10 +876,8 @@ public class UsuarioController {
     // ========== NOTIFICACIONES ==========
     @GetMapping("/notificaciones")
     public ResponseEntity<Map<String, Object>> obtenerNotificaciones() {
-        String dni = SecurityContextHolder.getContext().getAuthentication().getName();
-        List<Usuario> usuarios = usuarioRepository.findByDni(dni);
-        if (usuarios.isEmpty()) return ResponseEntity.badRequest().build();
-        Usuario user = usuarios.get(0);
+        Usuario user = resolverUsuarioSesion();
+        if (user == null) return ResponseEntity.badRequest().build();
         return ResponseEntity.ok(notificacionService.obtenerNotificaciones(user));
     }
 
@@ -733,8 +891,7 @@ public class UsuarioController {
     // ========== NUEVOS ENDPOINTS ==========
     @GetMapping("/resumen-hoy")
     public ResponseEntity<Map<String, Object>> resumenHoy() {
-        String dni = SecurityContextHolder.getContext().getAuthentication().getName();
-        Usuario user = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
+        Usuario user = resolverUsuarioSesion();
         if (user == null) return ResponseEntity.badRequest().build();
 
         LocalDate hoy = LocalDate.now();
@@ -793,10 +950,8 @@ public class UsuarioController {
     @GetMapping("/dashboard-area/{fecha}")
     @PreAuthorize("hasRole('JEFE')")
     public ResponseEntity<DashboardDiario> dashboardArea(@PathVariable String fecha) {
-        String dni = SecurityContextHolder.getContext().getAuthentication().getName();
-        List<Usuario> jefes = usuarioRepository.findByDni(dni);
-        if (jefes.isEmpty()) return ResponseEntity.badRequest().build();
-        Usuario jefe = jefes.get(0);
+        Usuario jefe = resolverUsuarioSesion();
+        if (jefe == null) return ResponseEntity.badRequest().build();
         if (jefe.getArea() == null) return ResponseEntity.badRequest().build();
         return ResponseEntity.ok(dashboardService.obtenerDashboardPorArea(LocalDate.parse(fecha), jefe.getArea().getNombre()));
     }
@@ -812,9 +967,8 @@ public class UsuarioController {
         String rolSolicitante = SecurityContextHolder.getContext().getAuthentication().getAuthorities()
                 .stream().findFirst().get().getAuthority();
         if (rolSolicitante.contains("JEFE")) {
-            String dniJefe = SecurityContextHolder.getContext().getAuthentication().getName();
-            List<Usuario> jefes = usuarioRepository.findByDni(dniJefe);
-            if (jefes.isEmpty() || jefes.get(0).getArea() == null || !jefes.get(0).getArea().equals(user.getArea())) {
+            Usuario jefe = resolverUsuarioSesion();
+            if (jefe == null || jefe.getArea() == null || !jefe.getArea().equals(user.getArea())) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Collections.singletonMap("error", "No tiene permiso para ver este practicante."));
             }
         }
@@ -849,7 +1003,7 @@ public class UsuarioController {
         resp.put("carrera", user.getCarrera());
         resp.put("universidad", user.getUniversidad());
         resp.put("fechaNacimiento", user.getFechaNacimiento() != null ? user.getFechaNacimiento().toString() : "");
-        resp.put("sexo", user.getSexo());  // NUEVO
+        resp.put("sexo", user.getSexo());
         return ResponseEntity.ok(resp);
     }
 
@@ -864,7 +1018,6 @@ public class UsuarioController {
         Double horasContrato = body.get("horasContrato") != null ? Double.parseDouble(body.get("horasContrato").toString()) : null;
         String carrera = (String) body.get("carrera");
         String universidad = (String) body.get("universidad");
-        // NUEVO: fecha de nacimiento
         String fechaNacimientoStr = (String) body.get("fechaNacimiento");
         LocalDate fechaNacimiento = null;
         if (fechaNacimientoStr != null && !fechaNacimientoStr.trim().isEmpty()) {
@@ -874,12 +1027,13 @@ public class UsuarioController {
                 return ResponseEntity.badRequest().body("Formato de fecha de nacimiento inválido.");
             }
         }
-        // NUEVO: sexo
         String sexo = (String) body.get("sexo");
 
         String rolSolicitante = SecurityContextHolder.getContext().getAuthentication().getAuthorities()
                 .stream().findFirst().get().getAuthority();
-        String dniSolicitante = SecurityContextHolder.getContext().getAuthentication().getName();
+        Usuario solicitanteSesion = resolverUsuarioSesion();
+        if (solicitanteSesion == null) return ResponseEntity.badRequest().body("Usuario no encontrado.");
+        String dniSolicitante = solicitanteSesion.getDni();
 
         Usuario usuario = usuarioRepository.findByDniAndRol(dniObjetivo, Rol.PRACTICANTE).orElse(null);
         if (usuario == null) {
@@ -934,10 +1088,9 @@ public class UsuarioController {
     @PutMapping("/actualizar-usuario")
     @PreAuthorize("hasAnyRole('ADMIN','RRHH')")
     public ResponseEntity<String> actualizarUsuario(@RequestBody Map<String, Object> body) {
-        String dniSolicitante = SecurityContextHolder.getContext().getAuthentication().getName();
-        List<Usuario> solicitantes = usuarioRepository.findByDni(dniSolicitante);
-        if (solicitantes.isEmpty()) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Usuario no encontrado.");
-        Usuario solicitante = solicitantes.get(0);
+        Usuario solicitante = resolverUsuarioSesion();
+        if (solicitante == null) return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Usuario no encontrado.");
+        String dniSolicitante = solicitante.getDni();
 
         String passwordSolicitante = (String) body.get("passwordAdmin");
         if (!passwordEncoder.matches(passwordSolicitante, solicitante.getPassword())) {
@@ -952,7 +1105,6 @@ public class UsuarioController {
         Long areaId = body.get("areaId") != null ? Long.parseLong(body.get("areaId").toString()) : null;
         String carrera = (String) body.get("carrera");
         String universidad = (String) body.get("universidad");
-        // NUEVO: fecha de nacimiento
         String fechaNacimientoStr = (String) body.get("fechaNacimiento");
         LocalDate fechaNacimiento = null;
         if (fechaNacimientoStr != null && !fechaNacimientoStr.trim().isEmpty()) {
@@ -962,17 +1114,19 @@ public class UsuarioController {
                 return ResponseEntity.badRequest().body("Formato de fecha de nacimiento inválido.");
             }
         }
-        // NUEVO: sexo
         String sexo = (String) body.get("sexo");
 
-        Rol rolObjetivo = nuevoRol != null && !nuevoRol.isEmpty() ? Rol.valueOf(nuevoRol) : null;
-        Usuario usuario = null;
-        if (rolObjetivo != null) {
-            usuario = usuarioRepository.findByDniAndRol(dniObjetivo, rolObjetivo).orElse(null);
-        } else {
-            List<Usuario> usuarios = usuarioRepository.findByDni(dniObjetivo);
-            if (!usuarios.isEmpty()) usuario = usuarios.get(0);
+        Object idObj = body.get("id");
+        if (idObj == null) {
+            return ResponseEntity.badRequest().body("Falta el identificador del usuario a actualizar (id).");
         }
+        Long idObjetivo;
+        try {
+            idObjetivo = Long.parseLong(idObj.toString());
+        } catch (NumberFormatException e) {
+            return ResponseEntity.badRequest().body("Identificador de usuario inválido.");
+        }
+        Usuario usuario = usuarioRepository.findById(idObjetivo).orElse(null);
         if (usuario == null) return ResponseEntity.badRequest().body("Usuario no encontrado.");
 
         Double horasContrato = null;
@@ -1050,7 +1204,6 @@ public class UsuarioController {
             return ResponseEntity.badRequest().body(Map.of("mensaje", "Usuario no encontrado."));
         }
 
-        // Verificar si alguno de los roles del usuario tiene certificados emitidos
         for (Usuario u : usuarios) {
             if (u.getRol() == Rol.PRACTICANTE) {
                 long certificados = certificadosEmitidosRepository.countByPracticanteDni(u.getDni());
@@ -1062,17 +1215,19 @@ public class UsuarioController {
         }
 
         try {
-            usuarioRepository.deleteAll(usuarios);
+            Usuario adminSesion = resolverUsuarioSesion();
+            String dniAdmin = adminSesion != null ? adminSesion.getDni() : "DESCONOCIDO";
             auditoriaService.registrar(
-                    SecurityContextHolder.getContext().getAuthentication().getName(),
-                    "ELIMINACION USUARIO",
-                    "Usuario eliminado: " + dni
+                    dniAdmin,
+                    "INTENTO ELIMINACION USUARIO (deshabilitado)",
+                    "Se solicitó eliminar a: " + dni + " — operación bloqueada por política institucional"
             );
-            return ResponseEntity.ok(Map.of("mensaje", "Usuario eliminado correctamente."));
+            return ResponseEntity.ok(Map.of("mensaje", "Solicitud procesada: la eliminación de usuarios está deshabilitada por política institucional. El usuario no fue borrado."));
         } catch (Exception e) {
             return ResponseEntity.internalServerError().body(Map.of("mensaje", "Error al eliminar el usuario."));
         }
     }
+
     // Endpoint para obtener datos de usuario (con opción de filtrar por rol)
     @GetMapping("/usuario/datos/{dni}")
     @PreAuthorize("hasAnyRole('ADMIN','RRHH')")
@@ -1081,6 +1236,7 @@ public class UsuarioController {
             Usuario user = usuarioRepository.findByDniAndRol(dni, Rol.valueOf(rol)).orElse(null);
             if (user == null) return ResponseEntity.notFound().build();
             Map<String, Object> resp = new HashMap<>();
+            resp.put("id", user.getId());
             resp.put("dni", user.getDni());
             resp.put("nombre", user.getNombre());
             resp.put("apellido", user.getApellido());
@@ -1090,7 +1246,7 @@ public class UsuarioController {
             resp.put("carrera", user.getCarrera());
             resp.put("universidad", user.getUniversidad());
             resp.put("fechaNacimiento", user.getFechaNacimiento() != null ? user.getFechaNacimiento().toString() : "");
-            resp.put("sexo", user.getSexo());  // NUEVO
+            resp.put("sexo", user.getSexo());
             if (user.getRol() == Rol.PRACTICANTE) {
                 HorarioUsuario horario = horarioUsuarioRepository.findByUsuario(user).orElse(null);
                 resp.put("horasContrato", horario != null ? horario.getHorasContrato() : 360);
@@ -1102,6 +1258,7 @@ public class UsuarioController {
             List<Map<String, Object>> lista = new ArrayList<>();
             for (Usuario user : usuarios) {
                 Map<String, Object> resp = new HashMap<>();
+                resp.put("id", user.getId());
                 resp.put("dni", user.getDni());
                 resp.put("nombre", user.getNombre());
                 resp.put("apellido", user.getApellido());
@@ -1111,7 +1268,7 @@ public class UsuarioController {
                 resp.put("carrera", user.getCarrera());
                 resp.put("universidad", user.getUniversidad());
                 resp.put("fechaNacimiento", user.getFechaNacimiento() != null ? user.getFechaNacimiento().toString() : "");
-                resp.put("sexo", user.getSexo());  // NUEVO
+                resp.put("sexo", user.getSexo());
                 if (user.getRol() == Rol.PRACTICANTE) {
                     HorarioUsuario horario = horarioUsuarioRepository.findByUsuario(user).orElse(null);
                     resp.put("horasContrato", horario != null ? horario.getHorasContrato() : 360);
@@ -1124,9 +1281,10 @@ public class UsuarioController {
 
     @GetMapping("/mi-progreso")
     public ResponseEntity<Map<String, Object>> miProgreso() {
-        String dni = SecurityContextHolder.getContext().getAuthentication().getName();
-        Usuario user = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
-        if (user == null) return ResponseEntity.badRequest().build();
+        Usuario user = resolverUsuarioSesion();
+        if (user == null || user.getRol() != Rol.PRACTICANTE) {
+            return ResponseEntity.badRequest().build();
+        }
 
         AsistenciaService.ProgresoPracticante progreso = asistenciaService.calcularProgreso(user);
         double horasTotal = progreso.getHorasTotal();
@@ -1164,7 +1322,6 @@ public class UsuarioController {
 
     // ========== PROGRESO DE PRACTICANTES PARA RRHH ==========
     @GetMapping("/rrhh/progreso-practicantes")
-
     @PreAuthorize("hasRole('RRHH')")
     public ResponseEntity<List<Map<String, Object>>> progresoPracticantes() {
         List<Usuario> practicantes = usuarioRepository.findByRol(Rol.PRACTICANTE);
@@ -1201,23 +1358,19 @@ public class UsuarioController {
             }
             datos.put("puedeDescargar", puedeDescargar);
 
-            // Buscar la última emisión para este practicante
             CertificadosEmitidos ultimaEmision = certificadosEmitidosRepository
                     .findTopByPracticanteDniOrderByFechaEmisionDesc(p.getDni()).orElse(null);
             datos.put("emisionId", ultimaEmision != null ? ultimaEmision.getId() : null);
 
-            // Solo mostrar FIRMADO si realmente cumple con los requisitos actuales
             String estadoFirma = null;
             if (porcentaje >= 100.0 && p.isValidadoOperador() && p.isValidadoJefe() && ultimaEmision != null) {
                 String estadoActual = ultimaEmision.getEstadoFirma();
                 if ("PENDIENTE_FIRMA".equals(estadoActual)) {
-                    // Verificar que el PDF temporal realmente existe
                     String nombrePdfTemp = "temp_" + p.getDni() + "_" + ultimaEmision.getId() + ".pdf";
                     java.io.File archivoTemp = new java.io.File(pdfDir, "temp_certificados" + java.io.File.separator + nombrePdfTemp);
                     if (!archivoTemp.exists()) {
-                        // El archivo no existe -> ignoramos esta emisión huérfana
                         estadoFirma = null;
-                        datos.put("emisionId", null); // también ocultamos el ID para que no intente descargar
+                        datos.put("emisionId", null);
                     } else {
                         estadoFirma = estadoActual;
                     }
@@ -1289,7 +1442,9 @@ public class UsuarioController {
 
             String rolSolicitante = SecurityContextHolder.getContext().getAuthentication().getAuthorities()
                     .stream().findFirst().get().getAuthority();
-            String dniOperador = SecurityContextHolder.getContext().getAuthentication().getName();
+            Usuario solicitanteSesion = resolverUsuarioSesion();
+            if (solicitanteSesion == null) return ResponseEntity.badRequest().body("Usuario no encontrado.");
+            String dniOperador = solicitanteSesion.getDni();
 
             if (rolSolicitante.contains("OPERADOR")) {
                 LocalDate hoy = LocalDate.now();
@@ -1421,10 +1576,8 @@ public class UsuarioController {
     @GetMapping("/jefe/practicantes-area")
     @PreAuthorize("hasRole('JEFE')")
     public ResponseEntity<List<Map<String, Object>>> practicantesArea() {
-        String dniJefe = SecurityContextHolder.getContext().getAuthentication().getName();
-        List<Usuario> jefes = usuarioRepository.findByDni(dniJefe);
-        if (jefes.isEmpty()) return ResponseEntity.badRequest().build();
-        Usuario jefe = jefes.get(0);
+        Usuario jefe = resolverUsuarioSesion();
+        if (jefe == null) return ResponseEntity.badRequest().build();
         if (jefe.getArea() == null) return ResponseEntity.badRequest().build();
 
         List<Usuario> practicantes = usuarioRepository.findByRol(Rol.PRACTICANTE);
@@ -1454,10 +1607,8 @@ public class UsuarioController {
     @PostMapping("/jefe/aprobar-certificacion/{dni}")
     @PreAuthorize("hasRole('JEFE')")
     public ResponseEntity<String> aprobarCertificacion(@PathVariable String dni) {
-        String dniJefe = SecurityContextHolder.getContext().getAuthentication().getName();
-        List<Usuario> jefes = usuarioRepository.findByDni(dniJefe);
-        if (jefes.isEmpty()) return ResponseEntity.badRequest().body("Jefe no encontrado.");
-        Usuario jefe = jefes.get(0);
+        Usuario jefe = resolverUsuarioSesion();
+        if (jefe == null) return ResponseEntity.badRequest().body("Jefe no encontrado.");
         if (jefe.getArea() == null) return ResponseEntity.badRequest().body("Jefe no encontrado.");
 
         Usuario practicante = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
@@ -1475,7 +1626,7 @@ public class UsuarioController {
         practicante.setFechaCertificacion(LocalDate.now());
         usuarioRepository.save(practicante);
 
-        auditoriaService.registrar(dniJefe, "APROBAR CERTIFICACION",
+        auditoriaService.registrar(jefe.getDni(), "APROBAR CERTIFICACION",
                 "Aprobó certificación de " + dni);
 
         return ResponseEntity.ok("Certificación aprobada correctamente.");
@@ -1485,7 +1636,9 @@ public class UsuarioController {
     @PutMapping("/jefe/guardar-informe-jefe/{dni}")
     @PreAuthorize("hasRole('JEFE')")
     public ResponseEntity<String> guardarInformeJefe(@PathVariable String dni, @RequestBody Map<String, String> body) {
-        String dniJefe = SecurityContextHolder.getContext().getAuthentication().getName();
+        Usuario usuarioSesion = resolverUsuarioSesion();
+        if (usuarioSesion == null) return ResponseEntity.badRequest().body("Usuario no encontrado.");
+        String dniJefe = usuarioSesion.getDni();
         Usuario p = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
         if (p == null) return ResponseEntity.badRequest().body("Practicante no encontrado.");
 
@@ -1503,7 +1656,9 @@ public class UsuarioController {
     @PostMapping("/operador/validar-practicas/{dni}")
     @PreAuthorize("hasRole('OPERADOR')")
     public ResponseEntity<String> validarOperador(@PathVariable String dni) {
-        String dniOperador = SecurityContextHolder.getContext().getAuthentication().getName();
+        Usuario usuarioSesion = resolverUsuarioSesion();
+        if (usuarioSesion == null) return ResponseEntity.badRequest().body("Usuario no encontrado.");
+        String dniOperador = usuarioSesion.getDni();
         Usuario p = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
         if (p == null)
             return ResponseEntity.badRequest().body("Practicante no encontrado.");
@@ -1521,7 +1676,9 @@ public class UsuarioController {
     @PutMapping("/operador/guardar-informe-operador/{dni}")
     @PreAuthorize("hasRole('OPERADOR')")
     public ResponseEntity<String> guardarInformeOperador(@PathVariable String dni, @RequestBody Map<String, String> body) {
-        String dniOperador = SecurityContextHolder.getContext().getAuthentication().getName();
+        Usuario usuarioSesion = resolverUsuarioSesion();
+        if (usuarioSesion == null) return ResponseEntity.badRequest().body("Usuario no encontrado.");
+        String dniOperador = usuarioSesion.getDni();
         Usuario p = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
         if (p == null) return ResponseEntity.badRequest().body("Practicante no encontrado.");
 
@@ -1539,7 +1696,9 @@ public class UsuarioController {
     @PostMapping("/rrhh/validar-certificacion/{dni}")
     @PreAuthorize("hasRole('RRHH')")
     public ResponseEntity<String> validarRRHH(@PathVariable String dni) {
-        String dniRRHH = SecurityContextHolder.getContext().getAuthentication().getName();
+        Usuario usuarioSesion = resolverUsuarioSesion();
+        if (usuarioSesion == null) return ResponseEntity.badRequest().body("Usuario no encontrado.");
+        String dniRRHH = usuarioSesion.getDni();
         Usuario p = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
         if (p == null)
             return ResponseEntity.badRequest().body("Practicante no encontrado.");
@@ -1564,9 +1723,9 @@ public class UsuarioController {
     @PreAuthorize("hasRole('RRHH')")
     @Transactional
     public ResponseEntity<?> emitirCertificado(@PathVariable String dni, HttpServletRequest request) {
-        String dniRRHH = SecurityContextHolder.getContext().getAuthentication().getName();
-        Usuario rrhhUser = usuarioRepository.findByDniAndRol(dniRRHH, Rol.RRHH).orElse(null);
+        Usuario rrhhUser = resolverUsuarioSesion();
         if (rrhhUser == null) return ResponseEntity.badRequest().body(Map.of("success", false, "mensaje", "RRHH no encontrado."));
+        String dniRRHH = rrhhUser.getDni();
 
         Usuario p = usuarioRepository.findByDniAndRol(dni, Rol.PRACTICANTE).orElse(null);
         if (p == null) return ResponseEntity.badRequest().body(Map.of("success", false, "mensaje", "Practicante no encontrado."));
@@ -1581,35 +1740,41 @@ public class UsuarioController {
             return ResponseEntity.badRequest().body(Map.of("success", false, "mensaje", "El practicante aún no completa sus horas."));
         }
 
-        // Límite de 50 emisiones
+        CertificadosEmitidos ultimaEmision = certificadosEmitidosRepository
+                .findTopByPracticanteDniOrderByFechaEmisionDesc(dni).orElse(null);
+        if (ultimaEmision != null && "FIRMADO".equals(ultimaEmision.getEstadoFirma())) {
+            boolean informesCambiaron =
+                    !java.util.Objects.equals(ultimaEmision.getNumeroInforme(), p.getInformeOperador())
+                            || !java.util.Objects.equals(ultimaEmision.getNumeroInformeSecundario(), p.getInformeJefe());
+            if (!informesCambiaron) {
+                return ResponseEntity.badRequest().body(Map.of("success", false, "mensaje",
+                        "Este practicante ya cuenta con un certificado firmado. Solo se puede emitir uno nuevo si cambian los números de informe de operador y/o jefe (nueva validación), o si sus horas/porcentaje ya no llegan al 100%."));
+            }
+        }
+
         long countEmisiones = certificadosEmitidosRepository.countByPracticanteDni(dni);
         if (countEmisiones >= 50) {
             return ResponseEntity.badRequest().body(Map.of("success", false, "mensaje", "Se ha alcanzado el límite máximo de 50 emisiones para este practicante."));
         }
 
-        // Obtener fechas de inicio y fin de prácticas
         LocalDateTime fechaInicio = registroRepo.findPrimeraAsistencia(dni).orElse(null);
         LocalDateTime fechaFin = registroRepo.findUltimaAsistencia(dni).orElse(null);
 
-        // Calcular número de certificado autoincremental para el año actual
         int anioActual = LocalDate.now().getYear();
         int siguienteNumero = certificadosEmitidosRepository.getMaxNumeroByAnio(anioActual) + 1;
         String numeroCertificado = anioActual + "-" + String.format("%04d", siguienteNumero);
 
-        // Usar los informes guardados por el operador y el jefe; si no existen, usar el generado automáticamente
         String numeroInforme = p.getInformeOperador() != null ? p.getInformeOperador()
                 : "INF-" + anioActual + "-" + String.format("%04d", siguienteNumero);
         String numeroInformeSecundario = p.getInformeJefe() != null ? p.getInformeJefe()
                 : "INF-" + anioActual + "-" + String.format("%04d", siguienteNumero);
 
-        // Marcar certificado como aprobado si no lo estaba
         if (!p.isCertificadoAprobado()) {
             p.setCertificadoAprobado(true);
             p.setFechaCertificacion(LocalDate.now());
             usuarioRepository.save(p);
         }
 
-        // Generar PDF con horas reales acumuladas
         byte[] pdfBytes;
         try {
             pdfBytes = certificadoService.generarCertificadoPDF(
@@ -1622,11 +1787,9 @@ public class UsuarioController {
                     .body(Map.of("success", false, "mensaje", "Error al generar el PDF del certificado: " + e.getMessage()));
         }
 
-        // Guardar PDF temporal en ruta absoluta (pdfDir/temp_certificados)
         java.io.File carpetaTemp = new java.io.File(pdfDir, "temp_certificados");
         if (!carpetaTemp.exists()) carpetaTemp.mkdirs();
 
-        // Registrar emisión con estado PENDIENTE_FIRMA (primero, para obtener el ID)
         CertificadosEmitidos emision = new CertificadosEmitidos();
         emision.setAnio(anioActual);
         emision.setNumero(siguienteNumero);
@@ -1639,7 +1802,6 @@ public class UsuarioController {
         emision.setEstadoFirma("PENDIENTE_FIRMA");
         certificadosEmitidosRepository.save(emision);
 
-        // Ahora SÍ tenemos el ID de la emisión, lo usamos para el nombre del PDF
         String nombrePdf = "temp_" + dni + "_" + emision.getId() + ".pdf";
         java.io.File archivoTemp = new java.io.File(carpetaTemp, nombrePdf);
         try (java.io.FileOutputStream fos = new java.io.FileOutputStream(archivoTemp)) {
@@ -1652,7 +1814,6 @@ public class UsuarioController {
         auditoriaService.registrar(dniRRHH, "EMITIR CERTIFICADO",
                 "Pendiente de firma: " + numeroCertificado + " para " + dni);
 
-        // Devolver URL del PDF temporal para el visor de firma
         Map<String, Object> respuesta = new HashMap<>();
         respuesta.put("success", true);
         respuesta.put("numeroCertificado", numeroCertificado);
@@ -1703,7 +1864,7 @@ public class UsuarioController {
                 return ResponseEntity.internalServerError().body(Map.of("mensaje", "El servicio de correo no pudo enviar el mensaje. Intente nuevamente."));
             }
         } catch (Exception e) {
-            e.printStackTrace(); // idealmente: logger.error("Error al reenviar correo para DNI " + dni, e);
+            e.printStackTrace();
             emision.setCorreoEnviado(false);
             certificadosEmitidosRepository.save(emision);
             return ResponseEntity.internalServerError().body(Map.of("mensaje", "Error al enviar el correo: " + e.getMessage()));
@@ -1711,6 +1872,17 @@ public class UsuarioController {
     }
 
     // ========== MÉTODO AUXILIAR ==========
+    private Usuario resolverUsuarioSesion() {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null) return null;
+        try {
+            Long id = Long.parseLong(auth.getName());
+            return usuarioRepository.findById(id).orElse(null);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
     private void verificarYLimpiarValidaciones(Usuario practicante) {
         if (!asistenciaService.horasCompletas(practicante)) {
             practicante.setValidadoOperador(false);

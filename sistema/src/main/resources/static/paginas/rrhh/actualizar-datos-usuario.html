@@ -99,6 +99,7 @@
 <script>
     cargarSidebar('menu', window.usuarioActual.rol);
     let dniActual = null;
+    let idActual = null;
     let rolActual = null;
 
     function toggleCarreraUniversidad() {
@@ -167,6 +168,7 @@
         document.getElementById('sexo').value = data.sexo || '';
         document.getElementById('formularioEdicion').style.display = 'block';
         dniActual = data.dni;
+        idActual = data.id;
         rolActual = data.rol;
         toggleCarreraUniversidad();
     }
@@ -175,6 +177,7 @@
         e.preventDefault();
         if (!dniActual) return;
         const body = {
+            id: idActual,
             dni: dniActual,
             nombre: document.getElementById('nombre').value,
             apellido: document.getElementById('apellido').value,

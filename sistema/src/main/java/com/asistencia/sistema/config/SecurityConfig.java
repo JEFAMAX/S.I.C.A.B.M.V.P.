@@ -26,7 +26,18 @@ public class SecurityConfig {
                         .requestMatchers("/", "/index.html", "/paginas/publico/**").permitAll()
 
                         // 3. Endpoints públicos del backend
-                        .requestMatchers("/api/login", "/api/registro", "/api/recuperar", "/api/estado-solicitud/**", "/api/cambiar-password").permitAll()
+                        .requestMatchers(
+                                "/api/login",
+                                "/api/registro",
+                                "/api/recuperar",
+                                "/api/estado-solicitud/**",
+                                "/api/cambiar-password",
+                                // --- FIX 2026-07-09: flujo de 2FA usa setupToken/preToken propio,
+                                // no sesión de Spring Security, por eso deben ser públicos aquí.
+                                "/api/configurar-2fa",
+                                "/api/confirmar-2fa-setup",
+                                "/api/verificar-2fa"
+                        ).permitAll()
 
                         // 4. Rutas públicas para Firma Perú (llamadas por el servicio externo, sin sesión)
                         .requestMatchers(

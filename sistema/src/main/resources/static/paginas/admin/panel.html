@@ -8,6 +8,7 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
     <link rel="stylesheet" href="/sicabmvp/css/estilo.css">
+    <link rel="stylesheet" href="/sicabmvp/css/manual.css">
     <style>
         .notification-bell { position: relative; cursor: pointer; font-size: 1.8rem; color: var(--primario); float: right; margin-top: -40px; }
         .notification-bell .badge { position: absolute; top: -8px; right: -8px; background-color: red; color: white; border-radius: 50%; padding: 4px 7px; font-size: 0.7rem; }
@@ -24,7 +25,6 @@
             <ul class="nav flex-column" id="menu"></ul>
         </nav>
         <main class="col-md-9 ms-sm-auto col-lg-10 px-4 py-4 animate-fade-in">
-            <!-- Cabecera con campanita -->
             <div style="display: flex; justify-content: space-between; align-items: center;">
                 <h1>Bienvenido, <span id="nombreUsuario"></span></h1>
                 <div class="notification-bell" id="notifBell" onclick="toggleNotifications()">
@@ -33,7 +33,6 @@
                 </div>
             </div>
             <div id="notificaciones" class="notification-dropdown"></div>
-
             <div id="panelCentral" class="mt-4"></div>
         </main>
     </div>
@@ -48,7 +47,10 @@
     </div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script src="/sicabmvp/js/comun.js"></script>
+<script src="/sicabmvp/js/manual.js"></script>
+<script src="/sicabmvp/js/terminos.js"></script>
 <script>
     if (window.usuarioActual) {
         document.getElementById('nombreUsuario').textContent = window.usuarioActual.nombre + ' ' + window.usuarioActual.apellido;
@@ -103,6 +105,10 @@
             badge.style.display = 'none';
         }
     }
+
+    // Manual de Usuario ADMIN (mejorado)
+    const manualAdmin = `<div class="manual-indice"><h5><i class="bi bi-list-ul"></i> Índice</h5><ul><li data-target="sec-intro">Introducción</li><li data-target="sec-gestion-usuarios">Gestión de Usuarios</li><li data-target="sec-crear-usuario">Crear un Usuario</li><li data-target="sec-actualizar-usuario">Actualizar Datos de Usuario</li><li data-target="sec-eliminar-usuario">Eliminar un Usuario</li><li data-target="sec-areas">Gestión de Áreas</li><li data-target="sec-auditoria">Auditoría del Sistema</li><li data-target="sec-2fa">Autenticación en Dos Pasos (2FA)</li><li data-target="sec-faq">Preguntas Frecuentes</li></ul></div><div class="manual-contenido"><h3 id="sec-intro">Introducción</h3><p>Como <strong>Administrador</strong> del sistema SICAB, usted tiene el control total sobre los usuarios, las áreas de la municipalidad y la auditoría de todas las operaciones. Su rol es fundamental para mantener la seguridad y el orden del sistema.</p><h3 id="sec-gestion-usuarios">Gestión de Usuarios</h3><p>Desde el panel de administración puede gestionar todos los perfiles del sistema: <strong>ADMIN, RRHH, JEFE, OPERADOR</strong> y <strong>PRACTICANTE</strong>. Las opciones se encuentran en el menú lateral bajo "Crear Usuario" y "Actualizar Datos Usuario".</p><h3 id="sec-crear-usuario">Crear un Usuario</h3><ol><li>Haga clic en <strong>"Crear Usuario"</strong> en el menú lateral.</li><li>Complete todos los campos: DNI, correo electrónico, nombres, apellidos, contraseña, rol, área (si corresponde), fecha de nacimiento y sexo.</li><li>Haga clic en <strong>"Crear Usuario"</strong>. El sistema confirmará la operación y limpiará el formulario automáticamente.</li><li><strong>Nota:</strong> La contraseña debe cumplir con los requisitos de seguridad (mínimo 8 caracteres, incluyendo al menos dos caracteres especiales diferentes).</li></ol><h3 id="sec-actualizar-usuario">Actualizar Datos de Usuario</h3><ol><li>Seleccione <strong>"Actualizar Datos Usuario"</strong> en el menú.</li><li>Ingrese el DNI del usuario y presione <strong>"Buscar"</strong>.</li><li>Si el DNI tiene múltiples roles, el sistema le pedirá que seleccione uno.</li><li>Modifique los campos necesarios. <strong>Es obligatorio ingresar su contraseña de administrador</strong> para confirmar los cambios.</li><li>Haga clic en <strong>"Actualizar Usuario"</strong>.</li></ol><h3 id="sec-eliminar-usuario">Eliminar un Usuario</h3><ol><li>Busque al usuario como en la sección anterior.</li><li>Aparecerá el botón rojo <strong>"Eliminar Usuario"</strong>. Confirme la acción.</li><li><strong>Importante:</strong> La eliminación física de usuarios está deshabilitada por política institucional. Si necesita eliminar a un practicante con certificados emitidos, contacte al administrador de la base de datos.</li></ol><h3 id="sec-areas">Gestión de Áreas</h3><p>Las áreas de la municipalidad se administran directamente en la base de datos. Los formularios del sistema cargan automáticamente la lista actualizada. Si se requiere agregar, modificar o eliminar un área, debe solicitarse al administrador del servidor.</p><h3 id="sec-auditoria">Auditoría del Sistema</h3><ol><li>Acceda a <strong>"Auditoría"</strong> desde el menú lateral.</li><li>Seleccione una fecha para visualizar todos los eventos registrados ese día (inicios de sesión, cambios de datos, emisión de certificados, etc.).</li><li>Puede exportar los registros a Excel para su análisis externo.</li><li>También puede consultar los logs de un usuario específico ingresando su DNI.</li></ol><h3 id="sec-2fa">Autenticación en Dos Pasos (2FA)</h3><p>El sistema exige el uso de un segundo factor de autenticación para todos los usuarios. Como administrador, usted puede restablecer el 2FA de cualquier usuario que haya perdido su dispositivo.</p><p><strong>Restablecer 2FA de un usuario:</strong></p><p>Ejecute el siguiente comando en la base de datos:</p><pre style="background:#f1f1f1;padding:10px;border-radius:6px;">UPDATE usuarios SET secreto_2fa = NULL, usando_2fa = 0 WHERE dni = 'XXXXXXXX';</pre><p>El usuario deberá configurar el 2FA desde cero en su próximo inicio de sesión.</p><p><strong>Para su propia cuenta:</strong></p><ol><li>Instale Google Authenticator, Microsoft Authenticator o Authy en su celular.</li><li>Al iniciar sesión por primera vez, el sistema le mostrará una clave secreta y el nombre de la cuenta.</li><li>Agregue la cuenta manualmente en la app y genere un código de 6 dígitos.</li><li>Ingrese ese código en la pantalla de configuración para activar el 2FA.</li></ol><div class="faq-item"><p class="faq-q">¿Qué hago si el código no funciona?</p><p class="faq-a">Verifique que la hora de su celular esté sincronizada automáticamente (ajuste de red). Si el problema persiste, otro administrador puede restablecer su 2FA con el comando SQL indicado.</p></div><h3 id="sec-faq">Preguntas Frecuentes</h3><div class="faq-item"><p class="faq-q">¿Por qué no puedo eliminar a un practicante?</p><p class="faq-a">La eliminación física de usuarios está deshabilitada para proteger los PDF firmados. Si es indispensable, contacte al administrador de la base de datos.</p></div><div class="faq-item"><p class="faq-q">¿Qué hago si olvidé mi contraseña de administrador?</p><p class="faq-a">Debe contactar al administrador del servidor para restablecerla directamente en la base de datos.</p></div><div class="faq-item"><p class="faq-q">¿Cómo puedo ver los movimientos de un usuario específico?</p><p class="faq-a">En la sección de Auditoría, ingrese el DNI del usuario en el campo de búsqueda. El sistema filtrará todos los registros de ese usuario.</p></div></div>`;
+    cargarManual('ADMIN', manualAdmin);
 </script>
 </body>
 </html>

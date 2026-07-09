@@ -10,18 +10,20 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
     // Datos de entrada inválidos (números mal formados, enums con typo, etc.)
     @ExceptionHandler({IllegalArgumentException.class, NumberFormatException.class})
     public ResponseEntity<Map<String, Object>> handleBadInput(Exception e) {
-        e.printStackTrace();
+        log.error("Datos inválidos en la petición", e);
         return ResponseEntity.badRequest()
-                .body(Map.of("success", false, "mensaje", "Datos inválidos en la petición: " + e.getMessage()));
+                .body(Map.of("success", false, "mensaje", "Los datos enviados no son válidos."));
     }
 
     // Campo requerido que llegó null y no se validó antes de usarlo
     @ExceptionHandler(NullPointerException.class)
     public ResponseEntity<Map<String, Object>> handleNpe(NullPointerException e) {
-        e.printStackTrace();
+        log.error("Faltó un dato requerido en la petición", e);
         return ResponseEntity.internalServerError()
                 .body(Map.of("success", false, "mensaje", "Faltó un dato requerido en la petición."));
     }
@@ -29,16 +31,16 @@ public class GlobalExceptionHandler {
     // Índices fuera de rango (ej. paginación mal calculada)
     @ExceptionHandler(IndexOutOfBoundsException.class)
     public ResponseEntity<Map<String, Object>> handleIndex(IndexOutOfBoundsException e) {
-        e.printStackTrace();
+        log.error("Parámetro fuera de rango", e);
         return ResponseEntity.badRequest()
-                .body(Map.of("success", false, "mensaje", "Parámetro fuera de rango: " + e.getMessage()));
+                .body(Map.of("success", false, "mensaje", "Parámetro fuera de rango."));
     }
 
     // Cualquier otra excepción no controlada: nunca más un 500 silencioso sin JSON
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleGeneric(Exception e) {
-        e.printStackTrace();
+        log.error("Error interno no controlado", e);
         return ResponseEntity.internalServerError()
-                .body(Map.of("success", false, "mensaje", "Error interno inesperado: " + e.getMessage()));
+                .body(Map.of("success", false, "mensaje", "Ocurrió un error interno. Contacte al soporte técnico."));
     }
 }

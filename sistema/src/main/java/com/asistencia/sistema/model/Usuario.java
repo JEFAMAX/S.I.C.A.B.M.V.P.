@@ -54,6 +54,13 @@ public class Usuario {
     // Encuesta de personalidad
     private String personalidad;
 
+    //Autenticador 2FA
+    @Column(name = "secreto_2fa")
+    private String secreto2fa;
+
+    @Column(name = "usando_2fa")
+    private Boolean usando2fa = false;
+
     // Certificación de prácticas
     private boolean certificadoAprobado = false;
     private LocalDate fechaCertificacion;

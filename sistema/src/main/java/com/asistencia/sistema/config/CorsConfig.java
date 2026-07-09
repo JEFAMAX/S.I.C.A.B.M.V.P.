@@ -33,7 +33,14 @@ public class CorsConfig {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/firmaperu/**", config); // Solo para rutas de firma
         source.registerCorsConfiguration("/temp_certificados/**", config); // Para descarga de PDF
-        source.registerCorsConfiguration("/**", config); // Para el resto de la API
+
+        // Para el resto de la API: config estricta, sin comodines de localhost
+        CorsConfiguration configEstricta = new CorsConfiguration();
+        configEstricta.setAllowedOrigins(Arrays.asList("http://192.168.1.10:9080"));
+        configEstricta.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        configEstricta.setAllowedHeaders(Arrays.asList("*"));
+        configEstricta.setAllowCredentials(true);
+        source.registerCorsConfiguration("/**", configEstricta);
 
         return new CorsFilter(source);
     }

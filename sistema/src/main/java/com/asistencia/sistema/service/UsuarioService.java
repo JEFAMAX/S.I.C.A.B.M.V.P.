@@ -121,7 +121,13 @@ public class UsuarioService {
             }
         }
 
-        // Si ningún usuario coincidió, aumentar intentos fallidos al primero no bloqueado
+        // FIX: si ningún usuario coincidió, la contraseña es inválida para TODAS las
+        // cuentas con este DNI (ya se probó contra cada una en el bucle de arriba).
+        // Antes solo se penalizaba a la primera cuenta no bloqueada (con `break`), lo
+        // que podía bloquear una cuenta distinta a la que el usuario realmente intentó
+        // (ej. 3 intentos fallidos contra JEFE terminaban bloqueando a ADMIN si compartían
+        // DNI y ADMIN era el primero devuelto por MySQL). Ahora se penaliza a cada cuenta
+        // no bloqueada por igual.
         for (Usuario user : usuarios) {
             if (!user.isBloqueado()) {
                 user.setIntentosFallidos(user.getIntentosFallidos() + 1);
@@ -129,7 +135,6 @@ public class UsuarioService {
                     user.setBloqueado(true);
                 }
                 usuarioRepository.save(user);
-                break;
             }
         }
         return LoginResult.invalidCredentials();

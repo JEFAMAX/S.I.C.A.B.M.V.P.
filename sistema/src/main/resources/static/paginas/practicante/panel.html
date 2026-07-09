@@ -8,40 +8,12 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
     <link rel="stylesheet" href="/sicabmvp/css/estilo.css">
+    <link rel="stylesheet" href="/sicabmvp/css/manual.css">
     <style>
-        .notification-bell {
-            position: relative;
-            cursor: pointer;
-            font-size: 1.8rem;
-            color: var(--primario);
-            float: right;
-            margin-top: -40px;
-        }
-        .notification-bell .badge {
-            position: absolute;
-            top: -8px;
-            right: -8px;
-            background-color: red;
-            color: white;
-            border-radius: 50%;
-            padding: 4px 7px;
-            font-size: 0.7rem;
-        }
-        .notification-dropdown {
-            display: none;
-            position: absolute;
-            right: 0;
-            background: white;
-            min-width: 280px;
-            box-shadow: var(--sombra);
-            border-radius: var(--radio);
-            z-index: 1000;
-            padding: 10px;
-            margin-top: 35px;
-        }
-        .notification-dropdown.show {
-            display: block;
-        }
+        .notification-bell { position: relative; cursor: pointer; font-size: 1.8rem; color: var(--primario); float: right; margin-top: -40px; }
+        .notification-bell .badge { position: absolute; top: -8px; right: -8px; background-color: red; color: white; border-radius: 50%; padding: 4px 7px; font-size: 0.7rem; }
+        .notification-dropdown { display: none; position: absolute; right: 0; background: white; min-width: 280px; box-shadow: var(--sombra); border-radius: var(--radio); z-index: 1000; padding: 10px; margin-top: 35px; }
+        .notification-dropdown.show { display: block; }
     </style>
 </head>
 <body>
@@ -75,7 +47,10 @@
     </div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script src="/sicabmvp/js/comun.js"></script>
+<script src="/sicabmvp/js/manual.js"></script>
+<script src="/sicabmvp/js/terminos.js"></script>
 <script>
     function formatTiempo(horasDecimal) {
         if (isNaN(horasDecimal) || horasDecimal < 0) return '0 mins';
@@ -91,9 +66,7 @@
         return resultado || '0 mins';
     }
 
-    function formatEstado(estado) {
-        return estado ? estado.replace(/_/g, ' ') : '';
-    }
+    function formatEstado(estado) { return estado ? estado.replace(/_/g, ' ') : ''; }
 
     function toggleNotifications() {
         marcarNotificacionesVistas();
@@ -114,7 +87,6 @@
 
     async function cargarPanel() {
         const contenedor = document.getElementById('panelCentral');
-
         let html = '<div class="grid-2">';
         html += '<div class="card"><h4><i class="bi bi-clock me-2"></i>Mi última marcación</h4><p id="ultimaMarcacion">...</p></div>';
         html += '<div class="card"><h4><i class="bi bi-graph-up me-2"></i>Resumen del día</h4><div id="resumenHoy">...</div></div>';
@@ -131,9 +103,7 @@
             const res = await fetch('/sicabmvp/api/historial');
             if (res.ok) {
                 const registros = await res.json();
-                const ultimo = registros.length > 0
-                    ? `${registros[0].tipo} – ${new Date(registros[0].fechaHora).toLocaleString()} (${formatEstado(registros[0].estado)})`
-                    : 'Sin registros';
+                const ultimo = registros.length > 0 ? `${registros[0].tipo} – ${new Date(registros[0].fechaHora).toLocaleString()} (${formatEstado(registros[0].estado)})` : 'Sin registros';
                 document.getElementById('ultimaMarcacion').innerHTML = `<strong>${ultimo}</strong>`;
             }
         } catch(e) {}
@@ -146,14 +116,12 @@
                 const data = await res.json();
                 const restantes = data.horasRestantes;
                 const trabajadas = data.horasTrabajadas;
-
                 let html = `
                     <p><strong>Entrada:</strong> ${data.entrada ? 'Sí' : 'No'}</p>
                     <p><strong>Salida:</strong> ${data.salida ? 'Sí' : 'No'}</p>
                     <p><strong>Horas trabajadas:</strong> ${formatTiempo(trabajadas)}</p>
                     <p><strong>Horas restantes hoy:</strong> ${restantes <= 0 ? 'JORNADA COMPLETADA, MARCA TU SALIDA' : formatTiempo(restantes)}</p>
                     <small class="text-muted">(SISTEMA DETECTA CÁLCULO POR HORAS, NO POR MINUTOS)</small>`;
-
                 document.getElementById('resumenHoy').innerHTML = html;
             }
         } catch(e) {}
@@ -168,7 +136,6 @@
                 const horasAcum = Math.floor(data.horasTrabajadas);
                 const horasRest = Math.floor(data.horasRestantes);
                 const porcentaje = Math.min(100, data.horasTotal > 0 ? Math.round((horasAcum / data.horasTotal) * 100) : 0);
-
                 const div = document.getElementById('progresoPracticas');
                 let mensaje = data.mensaje || '';
                 if (porcentaje >= 100) {
@@ -186,7 +153,6 @@
                         </div>`;
                     document.body.insertAdjacentHTML('beforeend', modalHtml);
                 }
-
                 div.innerHTML = `
                     <p><strong>Horas totales requeridas:</strong> ${horasTotal} h</p>
                     <p><strong>Horas acumuladas:</strong> ${horasAcum} h</p>
@@ -210,6 +176,10 @@
             badge.style.display = 'none';
         }
     }
+
+    // Manual de Usuario PRACTICANTE (mejorado)
+    const manualPRACTICANTE = `<div class="manual-indice"><h5>Índice</h5><ul><li data-target="sec-intro">Introducción</li><li data-target="sec-marcar">Cómo Marcar Asistencia</li><li data-target="sec-progreso">Ver mi Progreso</li><li data-target="sec-solicitudes">Enviar Solicitudes</li><li data-target="sec-encuesta">Realizar Encuesta</li><li data-target="sec-2fa">Autenticación en Dos Pasos (2FA)</li><li data-target="sec-faq">Preguntas Frecuentes</li></ul></div><div class="manual-contenido"><h3 id="sec-intro">Introducción</h3><p>Como <strong>Practicante</strong>, SICAB le permite registrar su asistencia de forma virtual, consultar su progreso de horas y obtener su certificado al finalizar sus prácticas. Siga las instrucciones de este manual para aprovechar al máximo el sistema.</p><h3 id="sec-marcar">Cómo Marcar Asistencia</h3><ol><li>Inicie sesión con su DNI y contraseña, y luego con el código de su app de autenticación.</li><li>En su panel principal, haga clic en <strong>"Marcar Entrada"</strong> al comenzar su jornada.</li><li>Al terminar, haga clic en <strong>"Marcar Salida"</strong>.</li><li><strong>Importante:</strong> Si olvida marcar la salida, debe comunicarse con el Operador para que registre manualmente su salida desde el libro físico.</li></ol><h3 id="sec-progreso">Ver mi Progreso</h3><p>En el panel verá una barra de progreso que indica el porcentaje de horas cumplidas, las horas acumuladas, las horas totales requeridas y las horas restantes. Cuando llegue al 100%, el sistema le notificará con un mensaje de felicitación.</p><h3 id="sec-solicitudes">Enviar Solicitudes</h3><p>Puede enviar solicitudes de justificación por ausencias, cambios de horario u otras novedades desde la sección <strong>"Solicitudes"</strong> en el menú lateral. El Operador o el personal de RRHH revisarán su caso.</p><h3 id="sec-encuesta">Realizar Encuesta</h3><p>Periódicamente, el sistema le solicitará responder una breve encuesta de personalidad. Es obligatoria para continuar usando el sistema. Debe completarla cuando aparezca la notificación.</p><h3 id="sec-2fa">Autenticación en Dos Pasos (2FA)</h3><p>Para proteger su cuenta, el sistema le pedirá configurar un segundo factor de autenticación en su primer inicio de sesión:</p><ol><li>Instale una app de autenticación en su celular (<strong>Google Authenticator</strong>, <strong>Microsoft Authenticator</strong> o <strong>Authy</strong>).</li><li>El sistema le mostrará una <strong>clave secreta</strong> y el nombre de la cuenta (<em>SICAB:su_correo</em>).</li><li>En la app, seleccione "Agregar cuenta" → "Introducir clave manualmente" y pegue la clave.</li><li>La app generará un código de 6 dígitos que cambia cada 30 segundos. Ingrese ese código en el sistema para activar el 2FA.</li><li>En adelante, cada inicio de sesión requerirá el código de la app.</li><li><strong>Si pierde su celular o cambia de dispositivo, deberá contactar al administrador del sistema para restablecer su acceso.</strong></li></ol><div class="faq-item"><p class="faq-q">¿Qué hago si el código no funciona?</p><p class="faq-a">Asegúrese de que la fecha y hora de su celular estén configuradas en modo automático. Si el problema persiste, avise al administrador.</p></div><h3 id="sec-faq">Preguntas Frecuentes</h3><div class="faq-item"><p class="faq-q">¿Qué pasa si olvido marcar la salida?</p><p class="faq-a">Comuníquese con el Operador para que registre su salida manualmente desde el libro físico.</p></div><div class="faq-item"><p class="faq-q">¿Puedo marcar desde cualquier dispositivo?</p><p class="faq-a">Sí, siempre que tenga conexión a la red de la municipalidad o acceso a la URL del sistema. Las marcaciones se registran con fecha y hora exacta del servidor.</p></div><div class="faq-item"><p class="faq-q">¿Cómo sé cuántas horas me faltan?</p><p class="faq-a">En su panel principal verá el progreso con las horas restantes. Además, puede consultar su historial completo en la sección "Historial".</p></div></div>`;
+    cargarManual('PRACTICANTE', manualPRACTICANTE);
 </script>
 </body>
 </html>

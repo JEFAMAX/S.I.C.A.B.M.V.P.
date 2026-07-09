@@ -28,12 +28,20 @@ public class RecuperacionService {
     @Autowired
     private BCryptPasswordEncoder passwordEncoder;
 
-    public void solicitarRecuperacion(String dni, String contacto) {
+    /**
+     * CAMBIO DE FIRMA: ahora recibe también el rol, porque con DNI duplicado
+     * (admin/jefe) ya no se puede asumir "el primero de la lista" (get(0)).
+     * El llamador (UsuarioController) debe pasar el rol que el usuario
+     * seleccionó/indicó al pedir la recuperación.
+     */
+    public void solicitarRecuperacion(String dni, String contacto, Rol rol) {
         List<Usuario> usuarios = usuarioRepository.findByDni(dni);
         if (usuarios.isEmpty()) throw new RuntimeException("El DNI no está registrado.");
 
-        // Tomamos el primer usuario (si hay varios roles, se aplica al primero)
-        Usuario usuario = usuarios.get(0);
+        Usuario usuario = usuarios.stream()
+                .filter(u -> u.getRol() == rol)
+                .findFirst()
+                .orElseThrow(() -> new RuntimeException("No existe una cuenta con ese DNI y ese rol."));
 
         // ─── SI ES ADMINISTRADOR, SE AUTO‑APRUEBA Y SE ENVÍA EL CÓDIGO POR CORREO ───
         if (usuario.getRol() == Rol.ADMIN) {
@@ -67,6 +75,7 @@ public class RecuperacionService {
         SolicitudRecuperacion solicitud = new SolicitudRecuperacion();
         solicitud.setDni(dni);
         solicitud.setContacto(contacto);
+        solicitud.setRol(rol.name()); // NUEVO: queda registrado a qué cuenta aplica
         solicitudRepository.save(solicitud);
     }
 
@@ -79,9 +88,7 @@ public class RecuperacionService {
                 .orElseThrow(() -> new RuntimeException("Solicitud no encontrada."));
         if (!"PENDIENTE".equals(solicitud.getEstado())) throw new RuntimeException("La solicitud ya fue procesada.");
 
-        List<Usuario> usuarios = usuarioRepository.findByDni(solicitud.getDni());
-        if (usuarios.isEmpty()) throw new RuntimeException("Usuario asociado no encontrado.");
-        Usuario usuario = usuarios.get(0);
+        Usuario usuario = resolverUsuarioDeSolicitud(solicitud);
 
         String temporal = String.format("%06d", new Random().nextInt(1000000));
         String hashTemporal = passwordEncoder.encode(temporal);
@@ -114,17 +121,45 @@ public class RecuperacionService {
         solicitud.setEstado("RECHAZADA");
         solicitudRepository.save(solicitud);
 
-        List<Usuario> usuarios = usuarioRepository.findByDni(solicitud.getDni());
-        if (!usuarios.isEmpty()) {
-            Usuario usuario = usuarios.get(0);
-            if (usuario.getCorreo() != null && !usuario.getCorreo().isEmpty()) {
-                emailService.enviarCorreo(
-                        usuario.getCorreo(),
-                        "Recuperación de Contraseña – Municipalidad de La Victoria",
-                        "Su solicitud ha sido RECHAZADA.\n\nPor favor, contacte al administrador para más información."
-                );
-            }
+        Usuario usuario = resolverUsuarioDeSolicitudOpcional(solicitud);
+        if (usuario != null && usuario.getCorreo() != null && !usuario.getCorreo().isEmpty()) {
+            emailService.enviarCorreo(
+                    usuario.getCorreo(),
+                    "Recuperación de Contraseña – Municipalidad de La Victoria",
+                    "Su solicitud ha sido RECHAZADA.\n\nPor favor, contacte al administrador para más información."
+            );
         }
+    }
+
+    /**
+     * NUEVO: resuelve la cuenta correcta usando dni + rol guardado en la solicitud,
+     * en vez de get(0). Si la solicitud es de datos antiguos sin rol (creada antes
+     * de este fix), cae de vuelta a get(0) solo como último recurso.
+     */
+    private Usuario resolverUsuarioDeSolicitud(SolicitudRecuperacion solicitud) {
+        List<Usuario> usuarios = usuarioRepository.findByDni(solicitud.getDni());
+        if (usuarios.isEmpty()) throw new RuntimeException("Usuario asociado no encontrado.");
+
+        if (solicitud.getRol() != null) {
+            return usuarios.stream()
+                    .filter(u -> u.getRol().name().equals(solicitud.getRol()))
+                    .findFirst()
+                    .orElseThrow(() -> new RuntimeException("Usuario asociado no encontrado (rol no coincide)."));
+        }
+        return usuarios.get(0); // solicitudes viejas sin rol guardado
+    }
+
+    private Usuario resolverUsuarioDeSolicitudOpcional(SolicitudRecuperacion solicitud) {
+        List<Usuario> usuarios = usuarioRepository.findByDni(solicitud.getDni());
+        if (usuarios.isEmpty()) return null;
+
+        if (solicitud.getRol() != null) {
+            return usuarios.stream()
+                    .filter(u -> u.getRol().name().equals(solicitud.getRol()))
+                    .findFirst()
+                    .orElse(usuarios.get(0));
+        }
+        return usuarios.get(0);
     }
 
     public boolean validarPasswordTemporal(Usuario usuario, String passwordIngresada) {

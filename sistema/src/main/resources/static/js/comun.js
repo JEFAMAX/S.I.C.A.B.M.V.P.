@@ -17,7 +17,7 @@
         const link = document.createElement('link');
         link.rel = 'icon';
         link.type = 'image/png';
-        link.href = '/sicabmvp/img/logo.png';
+        link.href = '/sicabmvp/img/sicab-icon.png';   // ← Nuevo icono del sistema
         document.head.appendChild(link);
     })();
 
